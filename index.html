@@ -2,149 +2,331 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no" />
-  <title>Devil Dice Arcade</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>Devil Dice 3D</title>
   <style>
-    :root { --bg:#0d0f14; --panel:#161a24; --line:#2b3245; --txt:#f3f5f8; --acc:#ff4d6d; }
-    * { box-sizing:border-box; touch-action:manipulation; }
-    body { margin:0; background:var(--bg); color:var(--txt); font-family:system-ui,-apple-system,sans-serif; display:flex; flex-direction:column; align-items:center; min-height:100vh; padding:14px; }
-    .hud { width:100%; max-width:440px; display:flex; justify-content:space-between; align-items:center; gap:8px; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 14px; margin-bottom:12px; }
-    .hud strong { font-size:1rem; }
-    .board { width:100%; max-width:440px; aspect-ratio:1/1; display:grid; grid-template-columns:repeat(6,1fr); gap:6px; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:8px; }
-    .die { border-radius:10px; display:grid; place-items:center; font-weight:800; font-size:1.25rem; color:#0b0d12; cursor:pointer; user-select:none; border:2px solid rgba(255,255,255,.18); transition:transform .12s ease; }
-    .die.cursor { outline:3px solid #fff; transform:scale(1.06); z-index:2; }
-    .v1{background:#94a3b8}.v2{background:#38bdf8}.v3{background:#34d399}.v4{background:#facc15}.v5{background:#fb923c}.v6{background:#f43f5e}
-    .pad { margin-top:14px; display:grid; grid-template-columns:repeat(3,64px); gap:8px; justify-content:center; }
-    button { background:#1e2433; color:#fff; border:1px solid var(--line); border-radius:10px; padding:12px; font-size:1rem; font-weight:700; cursor:pointer; }
-    .empty { visibility:hidden; }
-    .row { margin-top:10px; display:flex; gap:8px; }
-    .msg { margin-top:10px; color:#9aa4b8; font-size:.9rem; text-align:center; max-width:440px; }
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #0b0d14; color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      touch-action: none;
+    }
+    #hud {
+      position: fixed; top: 12px; left: 12px; right: 12px; z-index: 10;
+      display: flex; justify-content: space-between; align-items: center;
+      pointer-events: none;
+    }
+    .pill {
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(8px);
+      padding: 8px 14px; border-radius: 999px;
+      font-size: 0.95rem; font-weight: 700;
+    }
+    #reset {
+      pointer-events: auto;
+      background: #ff4d6d; color: #fff; border: none;
+      padding: 8px 14px; border-radius: 999px; font-weight: 700; cursor: pointer;
+    }
+    #hint {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 8px 16px; border-radius: 999px;
+      font-size: 0.85rem; color: #cbd5e1; white-space: nowrap;
+      pointer-events: none; z-index: 10;
+    }
   </style>
 </head>
 <body>
-  <div class="hud">
-    <div>Score: <strong id="score">0</strong></div>
-    <div>Best: <strong id="best">0</strong></div>
-    <div>Temps: <strong id="time">90</strong>s</div>
-    <button id="restart" style="padding:6px 10px;font-size:.85rem;">Reset</button>
+  <div id="hud">
+    <div class="pill">Score : <span id="score">0</span> &nbsp;|&nbsp; <span id="time">90</span>s</div>
+    <button id="reset">Rejouer</button>
   </div>
-  <div id="board" class="board"></div>
-  <div class="pad">
-    <span class="empty"></span><button data-d="up">▲</button><span class="empty"></span>
-    <button data-d="left">◀</button><button id="roll">🎲</button><button data-d="right">▶</button>
-    <span class="empty"></span><button data-d="down">▼</button><span class="empty"></span>
-  </div>
-  <div class="row">
-    <button id="sound">🔊 Son ON</button>
-  </div>
-  <p class="msg">Déplace le curseur (flèches ou boutons), puis appuie sur 🎲 pour faire rouler le dé. Regroupe <b>N</b> dés de valeur <b>N</b> pour les faire exploser !</p>
+  <div id="hint">Glisse directement sur un dé pour le faire rouler</div>
 
-  <script>
-    const SIZE = 6;
-    const OPP = { 1:6, 2:5, 3:4, 4:3, 5:2, 6:1 };
-    let grid = [], cur = { r:2, c:2 }, score = 0, time = 90, soundOn = true, timer = null, audio = null;
-    let best = Number(localStorage.getItem("dd_best") || 0);
-    const boardEl = document.getElementById("board");
-    const scoreEl = document.getElementById("score");
-    const bestEl = document.getElementById("best");
-    const timeEl = document.getElementById("time");
-    bestEl.textContent = best;
+  <script type="module">
+    import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
 
-    function beep(freq = 440, dur = 0.08) {
-      if (!soundOn) return;
-      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-      if (audio.state === "suspended") audio.resume();
-      const o = audio.createOscillator(), g = audio.createGain();
-      o.frequency.value = freq; g.gain.value = 0.12;
-      o.connect(g).connect(audio.destination);
-      o.start(); g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + dur); o.stop(audio.currentTime + dur);
+    const SIZE = 5;
+    const STEP = 1.12;
+    const OFFSET = ((SIZE - 1) * STEP) / 2;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b0d14);
+
+    const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 100);
+    camera.position.set(0, 7.6, 6.2);
+    camera.lookAt(0, 0, 0.2);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    document.body.appendChild(renderer.domElement);
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.0);
+    dirLight.position.set(5, 10, 6);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    // Plateau
+    const floorGeo = new THREE.BoxGeometry(SIZE * STEP + 0.5, 0.3, SIZE * STEP + 0.5);
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x161b26, roughness: 0.7 });
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.position.y = -0.65;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    // Textures des faces (1 à 6)
+    const faceColors = { 1: "#f1f5f9", 2: "#38bdf8", 3: "#34d399", 4: "#facc15", 5: "#fb923c", 6: "#f43f5e" };
+    const pipMap = {
+      1: [[0.5, 0.5]],
+      2: [[0.26, 0.26], [0.74, 0.74]],
+      3: [[0.26, 0.26], [0.5, 0.5], [0.74, 0.74]],
+      4: [[0.26, 0.26], [0.74, 0.26], [0.26, 0.74], [0.74, 0.74]],
+      5: [[0.26, 0.26], [0.74, 0.26], [0.5, 0.5], [0.26, 0.74], [0.74, 0.74]],
+      6: [[0.26, 0.24], [0.74, 0.24], [0.26, 0.5], [0.74, 0.5], [0.26, 0.76], [0.74, 0.76]]
+    };
+
+    function makeFaceTexture(val) {
+      const c = document.createElement("canvas");
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = faceColors[val];
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = "rgba(0,0,0,0.22)";
+      ctx.lineWidth = 14;
+      ctx.strokeRect(7, 7, 242, 242);
+      ctx.fillStyle = "#0b0d14";
+      for (const [x, y] of pipMap[val]) {
+        ctx.beginPath();
+        ctx.arc(x * 256, y * 256, 22, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
     }
 
-    function randDie() { return 1 + Math.floor(Math.random() * 6); }
+    // Ordre Three.js BoxGeometry : +X, -X, +Y (top), -Y (bottom), +Z (front), -Z (back)
+    const baseMaterials = [3, 4, 1, 6, 2, 5].map(
+      (v) => new THREE.MeshStandardMaterial({ map: makeFaceTexture(v), roughness: 0.35 })
+    );
+    const dieGeo = new THREE.BoxGeometry(0.95, 0.95, 0.95);
 
-    function init() {
-      score = 0; time = 90; cur = { r:2, c:2 };
-      grid = Array.from({ length:SIZE }, () => Array.from({ length:SIZE }, randDie));
+    const dice = [];
+    let grid = [];
+    let score = 0;
+    let time = 90;
+    let timer = null;
+    let busy = false;
+
+    const scoreEl = document.getElementById("score");
+    const timeEl = document.getElementById("time");
+
+    function gridToWorld(r, c) {
+      return new THREE.Vector3(c * STEP - OFFSET, 0, r * STEP - OFFSET);
+    }
+
+    // Etat logique des faces d'un dé : top, bottom, north(-Z), south(+Z), east(+X), west(-X)
+    function randomOrientation() {
+      const f = { top: 1, bottom: 6, south: 2, north: 5, east: 3, west: 4 };
+      const rolls = 1 + Math.floor(Math.random() * 5);
+      const dirs = ["up", "down", "left", "right"];
+      for (let i = 0; i < rolls; i++) {
+        const d = dirs[Math.floor(Math.random() * 4)];
+        rotateFaces(f, d);
+      }
+      return f;
+    }
+
+    function rotateFaces(f, dir) {
+      const t = { ...f };
+      if (dir === "up")    { f.top = t.south; f.south = t.bottom; f.bottom = t.north; f.north = t.top; }
+      if (dir === "down")  { f.top = t.north; f.north = t.bottom; f.bottom = t.south; f.south = t.top; }
+      if (dir === "right") { f.top = t.west;  f.west  = t.bottom; f.bottom = t.east;  f.east  = t.top; }
+      if (dir === "left")  { f.top = t.east;  f.east  = t.bottom; f.bottom = t.west;  f.west  = t.top; }
+    }
+
+    function syncMeshToFaces(die) {
+      const mats = [
+        baseMaterials[die.faces.east - 1],
+        baseMaterials[die.faces.west - 1],
+        baseMaterials[die.faces.top - 1],
+        baseMaterials[die.faces.bottom - 1],
+        baseMaterials[die.faces.south - 1],
+        baseMaterials[die.faces.north - 1]
+      ];
+      // On recalcule proprement via mapping valeur -> matériau
+      const byVal = { 3: baseMaterials[0], 4: baseMaterials[1], 1: baseMaterials[2], 6: baseMaterials[3], 2: baseMaterials[4], 5: baseMaterials[5] };
+      die.mesh.material = [
+        byVal[die.faces.east],
+        byVal[die.faces.west],
+        byVal[die.faces.top],
+        byVal[die.faces.bottom],
+        byVal[die.faces.south],
+        byVal[die.faces.north]
+      ];
+    }
+
+    function createDie(r, c) {
+      const mesh = new THREE.Mesh(dieGeo, baseMaterials.slice());
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.position.copy(gridToWorld(r, c));
+      scene.add(mesh);
+      const die = { r, c, mesh, faces: randomOrientation() };
+      syncMeshToFaces(die);
+      mesh.userData.die = die;
+      return die;
+    }
+
+    function initGame() {
+      dice.forEach((d) => scene.remove(d.mesh));
+      dice.length = 0;
+      grid = Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
+      score = 0;
+      time = 90;
+      busy = false;
+      scoreEl.textContent = score;
+      timeEl.textContent = time;
+
+      for (let r = 0; r < SIZE; r++) {
+        for (let c = 0; c < SIZE; c++) {
+          const d = createDie(r, c);
+          dice.push(d);
+          grid[r][c] = d;
+        }
+      }
       clearInterval(timer);
       timer = setInterval(() => {
-        time--; timeEl.textContent = time;
-        if (time <= 0) { clearInterval(timer); alert("Fin ! Score : " + score); }
+        if (time > 0) {
+          time--;
+          timeEl.textContent = time;
+          if (time === 0) alert("Partie terminée ! Score : " + score);
+        }
       }, 1000);
-      render();
     }
 
-    function moveCur(dr, dc) {
-      cur.r = (cur.r + dr + SIZE) % SIZE;
-      cur.c = (cur.c + dc + SIZE) % SIZE;
-      beep(300, 0.04);
-      render();
-    }
+    function rollDie(die, dir) {
+      if (busy || time <= 0) return;
+      busy = true;
 
-    function rollCur() {
-      if (time <= 0) return;
-      const v = grid[cur.r][cur.c];
-      grid[cur.r][cur.c] = (v === 6) ? OPP[v] : (v % 6) + 1;
-      beep(520, 0.07);
-      checkMatches();
-      render();
+      const axis = (dir === "up" || dir === "down")
+        ? new THREE.Vector3(1, 0, 0)
+        : new THREE.Vector3(0, 0, 1);
+      const sign = (dir === "up" || dir === "left") ? -1 : 1;
+      const start = performance.now();
+      const dur = 180;
+
+      function step(now) {
+        const p = Math.min((now - start) / dur, 1);
+        const angle = p * (Math.PI / 2) * sign;
+        die.mesh.rotation.set(0, 0, 0);
+        die.mesh.rotateOnWorldAxis(axis, angle);
+        die.mesh.position.y = Math.sin(p * Math.PI) * 0.25;
+
+        if (p < 1) {
+          requestAnimationFrame(step);
+        } else {
+          die.mesh.rotation.set(0, 0, 0);
+          die.mesh.position.y = 0;
+          rotateFaces(die.faces, dir);
+          syncMeshToFaces(die);
+          checkMatches();
+          busy = false;
+        }
+      }
+      requestAnimationFrame(step);
     }
 
     function checkMatches() {
-      const seen = Array.from({ length:SIZE }, () => Array(SIZE).fill(false));
+      const seen = Array.from({ length: SIZE }, () => Array(SIZE).fill(false));
       let cleared = 0;
-      for (let r=0; r<SIZE; r++) for (let c=0; c<SIZE; c++) {
-        if (seen[r][c]) continue;
-        const val = grid[r][c], q = [[r,c]], group = [];
-        seen[r][c] = true;
-        while (q.length) {
-          const [rr,cc] = q.pop(); group.push([rr,cc]);
-          for (const [dr,dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
-            const nr=rr+dr, nc=cc+dc;
-            if (nr>=0 && nr<SIZE && nc>=0 && nc<SIZE && !seen[nr][nc] && grid[nr][nc]===val) {
-              seen[nr][nc] = true; q.push([nr,nc]);
+
+      for (let r = 0; r < SIZE; r++) {
+        for (let c = 0; c < SIZE; c++) {
+          if (seen[r][c]) continue;
+          const val = grid[r][c].faces.top;
+          if (val === 1) continue; // Les 1 ne s'auto-détruisent pas seuls
+          const q = [[r, c]], group = [];
+          seen[r][c] = true;
+          while (q.length) {
+            const [rr, cc] = q.pop();
+            group.push(grid[rr][cc]);
+            for (const [dr, dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+              const nr = rr + dr, nc = cc + dc;
+              if (nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE && !seen[nr][nc] && grid[nr][nc].faces.top === val) {
+                seen[nr][nc] = true;
+                q.push([nr, nc]);
+              }
+            }
+          }
+          if (group.length >= val) {
+            cleared += group.length;
+            for (const d of group) {
+              d.faces = randomOrientation();
+              syncMeshToFaces(d);
             }
           }
         }
-        if (group.length >= val) {
-          for (const [rr,cc] of group) { grid[rr][cc] = randDie(); cleared++; }
-        }
       }
       if (cleared) {
-        score += cleared * 25;
-        if (score > best) { best = score; localStorage.setItem("dd_best", best); bestEl.textContent = best; }
-        beep(780, 0.14);
+        score += cleared * 30;
+        scoreEl.textContent = score;
       }
-      scoreEl.textContent = score;
     }
 
-    function render() {
-      boardEl.innerHTML = "";
-      for (let r=0; r<SIZE; r++) for (let c=0; c<SIZE; c++) {
-        const v = grid[r][c];
-        const d = document.createElement("div");
-        d.className = `die v${v}` + (r===cur.r && c===cur.c ? " cursor" : "");
-        d.textContent = v;
-        d.onclick = () => { cur = { r, c }; rollCur(); };
-        boardEl.appendChild(d);
-      }
-      scoreEl.textContent = score; timeEl.textContent = time;
+    // Détection tactile / souris directe sur un dé
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let activeDie = null;
+    let startX = 0, startY = 0;
+
+    function pickDie(clientX, clientY) {
+      pointer.x = (clientX / innerWidth) * 2 - 1;
+      pointer.y = -(clientY / innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(dice.map((d) => d.mesh));
+      return hits.length ? hits[0].object.userData.die : null;
     }
 
-    document.querySelectorAll("[data-d]").forEach(b => b.onclick = () => {
-      const m = { up:[-1,0], down:[1,0], left:[0,-1], right:[0,1] }[b.dataset.d];
-      moveCur(m[0], m[1]);
+    renderer.domElement.addEventListener("pointerdown", (e) => {
+      activeDie = pickDie(e.clientX, e.clientY);
+      startX = e.clientX;
+      startY = e.clientY;
     });
-    document.getElementById("roll").onclick = rollCur;
-    document.getElementById("restart").onclick = init;
-    document.getElementById("sound").onclick = (e) => { soundOn = !soundOn; e.target.textContent = soundOn ? "🔊 Son ON" : "🔇 Son OFF"; };
-    window.addEventListener("keydown", e => {
-      if (e.key==="ArrowUp") moveCur(-1,0);
-      if (e.key==="ArrowDown") moveCur(1,0);
-      if (e.key==="ArrowLeft") moveCur(0,-1);
-      if (e.key==="ArrowRight") moveCur(0,1);
-      if (e.key===" " || e.key==="Enter") { e.preventDefault(); rollCur(); }
+
+    renderer.domElement.addEventListener("pointerup", (e) => {
+      if (!activeDie) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (Math.hypot(dx, dy) > 18) {
+        const dir = Math.abs(dx) > Math.abs(dy)
+          ? (dx > 0 ? "right" : "left")
+          : (dy > 0 ? "down" : "up");
+        rollDie(activeDie, dir);
+      }
+      activeDie = null;
     });
-    init();
+
+    window.addEventListener("resize", () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+
+    document.getElementById("reset").onclick = initGame;
+    initGame();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      renderer.render(scene, camera);
+    }
+    animate();
   </script>
 </body>
 </html>
