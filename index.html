@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no" />
+  <title>Devil Dice Arcade</title>
+  <style>
+    :root { --bg:#0d0f14; --panel:#161a24; --line:#2b3245; --txt:#f3f5f8; --acc:#ff4d6d; }
+    * { box-sizing:border-box; touch-action:manipulation; }
+    body { margin:0; background:var(--bg); color:var(--txt); font-family:system-ui,-apple-system,sans-serif; display:flex; flex-direction:column; align-items:center; min-height:100vh; padding:14px; }
+    .hud { width:100%; max-width:440px; display:flex; justify-content:space-between; align-items:center; gap:8px; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 14px; margin-bottom:12px; }
+    .hud strong { font-size:1rem; }
+    .board { width:100%; max-width:440px; aspect-ratio:1/1; display:grid; grid-template-columns:repeat(6,1fr); gap:6px; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:8px; }
+    .die { border-radius:10px; display:grid; place-items:center; font-weight:800; font-size:1.25rem; color:#0b0d12; cursor:pointer; user-select:none; border:2px solid rgba(255,255,255,.18); transition:transform .12s ease; }
+    .die.cursor { outline:3px solid #fff; transform:scale(1.06); z-index:2; }
+    .v1{background:#94a3b8}.v2{background:#38bdf8}.v3{background:#34d399}.v4{background:#facc15}.v5{background:#fb923c}.v6{background:#f43f5e}
+    .pad { margin-top:14px; display:grid; grid-template-columns:repeat(3,64px); gap:8px; justify-content:center; }
+    button { background:#1e2433; color:#fff; border:1px solid var(--line); border-radius:10px; padding:12px; font-size:1rem; font-weight:700; cursor:pointer; }
+    .empty { visibility:hidden; }
+    .row { margin-top:10px; display:flex; gap:8px; }
+    .msg { margin-top:10px; color:#9aa4b8; font-size:.9rem; text-align:center; max-width:440px; }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div>Score: <strong id="score">0</strong></div>
+    <div>Best: <strong id="best">0</strong></div>
+    <div>Temps: <strong id="time">90</strong>s</div>
+    <button id="restart" style="padding:6px 10px;font-size:.85rem;">Reset</button>
+  </div>
+  <div id="board" class="board"></div>
+  <div class="pad">
+    <span class="empty"></span><button data-d="up">▲</button><span class="empty"></span>
+    <button data-d="left">◀</button><button id="roll">🎲</button><button data-d="right">▶</button>
+    <span class="empty"></span><button data-d="down">▼</button><span class="empty"></span>
+  </div>
+  <div class="row">
+    <button id="sound">🔊 Son ON</button>
+  </div>
+  <p class="msg">Déplace le curseur (flèches ou boutons), puis appuie sur 🎲 pour faire rouler le dé. Regroupe <b>N</b> dés de valeur <b>N</b> pour les faire exploser !</p>
+
+  <script>
+    const SIZE = 6;
+    const OPP = { 1:6, 2:5, 3:4, 4:3, 5:2, 6:1 };
+    let grid = [], cur = { r:2, c:2 }, score = 0, time = 90, soundOn = true, timer = null, audio = null;
+    let best = Number(localStorage.getItem("dd_best") || 0);
+    const boardEl = document.getElementById("board");
+    const scoreEl = document.getElementById("score");
+    const bestEl = document.getElementById("best");
+    const timeEl = document.getElementById("time");
+    bestEl.textContent = best;
+
+    function beep(freq = 440, dur = 0.08) {
+      if (!soundOn) return;
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === "suspended") audio.resume();
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.frequency.value = freq; g.gain.value = 0.12;
+      o.connect(g).connect(audio.destination);
+      o.start(); g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + dur); o.stop(audio.currentTime + dur);
+    }
+
+    function randDie() { return 1 + Math.floor(Math.random() * 6); }
+
+    function init() {
+      score = 0; time = 90; cur = { r:2, c:2 };
+      grid = Array.from({ length:SIZE }, () => Array.from({ length:SIZE }, randDie));
+      clearInterval(timer);
+      timer = setInterval(() => {
+        time--; timeEl.textContent = time;
+        if (time <= 0) { clearInterval(timer); alert("Fin ! Score : " + score); }
+      }, 1000);
+      render();
+    }
+
+    function moveCur(dr, dc) {
+      cur.r = (cur.r + dr + SIZE) % SIZE;
+      cur.c = (cur.c + dc + SIZE) % SIZE;
+      beep(300, 0.04);
+      render();
+    }
+
+    function rollCur() {
+      if (time <= 0) return;
+      const v = grid[cur.r][cur.c];
+      grid[cur.r][cur.c] = (v === 6) ? OPP[v] : (v % 6) + 1;
+      beep(520, 0.07);
+      checkMatches();
+      render();
+    }
+
+    function checkMatches() {
+      const seen = Array.from({ length:SIZE }, () => Array(SIZE).fill(false));
+      let cleared = 0;
+      for (let r=0; r<SIZE; r++) for (let c=0; c<SIZE; c++) {
+        if (seen[r][c]) continue;
+        const val = grid[r][c], q = [[r,c]], group = [];
+        seen[r][c] = true;
+        while (q.length) {
+          const [rr,cc] = q.pop(); group.push([rr,cc]);
+          for (const [dr,dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+            const nr=rr+dr, nc=cc+dc;
+            if (nr>=0 && nr<SIZE && nc>=0 && nc<SIZE && !seen[nr][nc] && grid[nr][nc]===val) {
+              seen[nr][nc] = true; q.push([nr,nc]);
+            }
+          }
+        }
+        if (group.length >= val) {
+          for (const [rr,cc] of group) { grid[rr][cc] = randDie(); cleared++; }
+        }
+      }
+      if (cleared) {
+        score += cleared * 25;
+        if (score > best) { best = score; localStorage.setItem("dd_best", best); bestEl.textContent = best; }
+        beep(780, 0.14);
+      }
+      scoreEl.textContent = score;
+    }
+
+    function render() {
+      boardEl.innerHTML = "";
+      for (let r=0; r<SIZE; r++) for (let c=0; c<SIZE; c++) {
+        const v = grid[r][c];
+        const d = document.createElement("div");
+        d.className = `die v${v}` + (r===cur.r && c===cur.c ? " cursor" : "");
+        d.textContent = v;
+        d.onclick = () => { cur = { r, c }; rollCur(); };
+        boardEl.appendChild(d);
+      }
+      scoreEl.textContent = score; timeEl.textContent = time;
+    }
+
+    document.querySelectorAll("[data-d]").forEach(b => b.onclick = () => {
+      const m = { up:[-1,0], down:[1,0], left:[0,-1], right:[0,1] }[b.dataset.d];
+      moveCur(m[0], m[1]);
+    });
+    document.getElementById("roll").onclick = rollCur;
+    document.getElementById("restart").onclick = init;
+    document.getElementById("sound").onclick = (e) => { soundOn = !soundOn; e.target.textContent = soundOn ? "🔊 Son ON" : "🔇 Son OFF"; };
+    window.addEventListener("keydown", e => {
+      if (e.key==="ArrowUp") moveCur(-1,0);
+      if (e.key==="ArrowDown") moveCur(1,0);
+      if (e.key==="ArrowLeft") moveCur(0,-1);
+      if (e.key==="ArrowRight") moveCur(0,1);
+      if (e.key===" " || e.key==="Enter") { e.preventDefault(); rollCur(); }
+    });
+    init();
+  </script>
+</body>
+</html>
