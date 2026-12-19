@@ -3,62 +3,79 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
-  <title>Devil Dice 3D</title>
+  <title>Devil Dice 3D — XI</title>
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
     html, body {
       margin: 0; padding: 0; width: 100%; height: 100%;
-      overflow: hidden; background: #0b0d14; color: #f8fafc;
+      overflow: hidden; background: #090b12; color: #f8fafc;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       touch-action: none;
     }
     #hud {
-      position: fixed; top: 12px; left: 12px; right: 12px; z-index: 10;
-      display: flex; justify-content: space-between; align-items: center;
+      position: fixed; top: 10px; left: 10px; right: 10px; z-index: 10;
+      display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center;
       pointer-events: none;
     }
+    .group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; pointer-events: auto; }
     .pill {
-      background: rgba(15, 23, 42, 0.78);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      backdrop-filter: blur(8px);
-      padding: 8px 14px; border-radius: 999px;
-      font-size: 0.95rem; font-weight: 700;
+      background: rgba(15, 23, 42, 0.84); border: 1px solid rgba(255,255,255,0.16);
+      backdrop-filter: blur(8px); padding: 6px 12px; border-radius: 999px;
+      font-size: 0.86rem; font-weight: 700;
     }
-    #reset {
-      pointer-events: auto;
-      background: #ff4d6d; color: #fff; border: none;
-      padding: 8px 14px; border-radius: 999px; font-weight: 700; cursor: pointer;
+    select, button {
+      background: #1e293b; color: #f8fafc; border: 1px solid rgba(255,255,255,0.18);
+      padding: 6px 11px; border-radius: 999px; font-size: 0.85rem; font-weight: 700; cursor: pointer;
     }
+    button.primary { background: #ff4d6d; border-color: #ff4d6d; }
+    #banner {
+      position: fixed; top: 56px; left: 50%; transform: translateX(-50%); z-index: 12;
+      background: rgba(255, 77, 109, 0.92); color: #fff; padding: 6px 14px;
+      border-radius: 999px; font-weight: 800; font-size: 0.9rem; opacity: 0; transition: opacity .2s;
+      pointer-events: none;
+    }
+    #banner.show { opacity: 1; }
     #hint {
-      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
-      background: rgba(15, 23, 42, 0.72);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      padding: 8px 16px; border-radius: 999px;
-      font-size: 0.85rem; color: #cbd5e1; white-space: nowrap;
-      pointer-events: none; z-index: 10;
+      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 10;
+      background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(255,255,255,0.14);
+      padding: 7px 14px; border-radius: 999px; font-size: 0.8rem; color: #cbd5e1;
+      white-space: nowrap; pointer-events: none;
     }
   </style>
 </head>
 <body>
   <div id="hud">
-    <div class="pill">Score : <span id="score">0</span> &nbsp;|&nbsp; <span id="time">90</span>s</div>
-    <button id="reset">Rejouer</button>
+    <div class="group">
+      <div class="pill">Score <span id="score">0</span></div>
+      <div class="pill" id="statLabel">Temps <span id="statVal">90s</span></div>
+      <div class="pill">Chaîne x<span id="chain">1</span></div>
+    </div>
+    <div class="group">
+      <select id="mode">
+        <option value="trial">Trial</option>
+        <option value="puzzle">Puzzle</option>
+        <option value="coop">Coop</option>
+      </select>
+      <button id="reset" class="primary">Reset</button>
+    </div>
   </div>
-  <div id="hint">Glisse directement sur un dé pour le faire rouler</div>
+  <div id="banner">CHAÎNE !</div>
+  <div id="hint">Glisse sur le plateau pour faire rouler / pousser avec le diable</div>
 
   <script type="module">
     import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
 
     const SIZE = 5;
-    const STEP = 1.12;
+    const STEP = 1.16;
     const OFFSET = ((SIZE - 1) * STEP) / 2;
+    const OPP = { 1: 6, 6: 1, 2: 5, 5: 2, 3: 4, 4: 3 };
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0b0d14);
+    scene.background = new THREE.Color(0x090b12);
 
     const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 100);
-    camera.position.set(0, 7.6, 6.2);
-    camera.lookAt(0, 0, 0.2);
+    camera.position.set(0, 8.2, 6.8);
+    camera.lookAt(0, -0.1, 0.2);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(innerWidth, innerHeight);
@@ -66,21 +83,39 @@
     renderer.shadowMap.enabled = true;
     document.body.appendChild(renderer.domElement);
 
-    scene.add(new THREE.AmbientLight(0xffffff, 0.65));
-    const dirLight = new THREE.DirectionalLight(0xffffff, 1.0);
-    dirLight.position.set(5, 10, 6);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.05);
+    dirLight.position.set(5, 11, 7);
     dirLight.castShadow = true;
     scene.add(dirLight);
 
-    // Plateau
-    const floorGeo = new THREE.BoxGeometry(SIZE * STEP + 0.5, 0.3, SIZE * STEP + 0.5);
-    const floorMat = new THREE.MeshStandardMaterial({ color: 0x161b26, roughness: 0.7 });
-    const floor = new THREE.Mesh(floorGeo, floorMat);
-    floor.position.y = -0.65;
+    // Plateau quadrillé
+    const floor = new THREE.Mesh(
+      new THREE.BoxGeometry(SIZE * STEP + 0.6, 0.35, SIZE * STEP + 0.6),
+      new THREE.MeshStandardMaterial({ color: 0x151b2b, roughness: 0.75 })
+    );
+    floor.position.y = -0.68;
     floor.receiveShadow = true;
     scene.add(floor);
 
-    // Textures des faces (1 à 6)
+    const gridHelper = new THREE.GridHelper(SIZE * STEP, SIZE, 0x334155, 0x1e293b);
+    gridHelper.position.y = -0.49;
+    scene.add(gridHelper);
+
+    // Petit diable 3D
+    const devil = new THREE.Group();
+    const body = new THREE.Mesh(
+      new THREE.SphereGeometry(0.28, 16, 16),
+      new THREE.MeshStandardMaterial({ color: 0xff3b5c, roughness: 0.4 })
+    );
+    body.position.y = 0.72;
+    const hornGeo = new THREE.ConeGeometry(0.08, 0.22, 8);
+    const hornMat = new THREE.MeshStandardMaterial({ color: 0xfde047 });
+    const hL = new THREE.Mesh(hornGeo, hornMat); hL.position.set(-0.14, 1.02, 0); hL.rotation.z = 0.25;
+    const hR = new THREE.Mesh(hornGeo, hornMat); hR.position.set(0.14, 1.02, 0); hR.rotation.z = -0.25;
+    devil.add(body, hL, hR);
+    scene.add(devil);
+
     const faceColors = { 1: "#f1f5f9", 2: "#38bdf8", 3: "#34d399", 4: "#facc15", 5: "#fb923c", 6: "#f43f5e" };
     const pipMap = {
       1: [[0.5, 0.5]],
@@ -91,56 +126,70 @@
       6: [[0.26, 0.24], [0.74, 0.24], [0.26, 0.5], [0.74, 0.5], [0.26, 0.76], [0.74, 0.76]]
     };
 
-    function makeFaceTexture(val) {
+    function makeFaceTex(val, kind) {
       const c = document.createElement("canvas");
       c.width = 256; c.height = 256;
       const ctx = c.getContext("2d");
-      ctx.fillStyle = faceColors[val];
+      ctx.fillStyle = kind === "stone" ? "#64748b" : (kind === "ice" ? "#bae6fd" : (kind === "wood" ? "#b45309" : faceColors[val]));
       ctx.fillRect(0, 0, 256, 256);
-      ctx.strokeStyle = "rgba(0,0,0,0.22)";
-      ctx.lineWidth = 14;
-      ctx.strokeRect(7, 7, 242, 242);
-      ctx.fillStyle = "#0b0d14";
-      for (const [x, y] of pipMap[val]) {
-        ctx.beginPath();
-        ctx.arc(x * 256, y * 256, 22, 0, Math.PI * 2);
-        ctx.fill();
+      ctx.strokeStyle = kind === "stone" ? "#334155" : "rgba(0,0,0,0.28)";
+      ctx.lineWidth = 16;
+      ctx.strokeRect(8, 8, 240, 240);
+      if (kind !== "stone") {
+        ctx.fillStyle = "#090b12";
+        for (const [x, y] of pipMap[val]) {
+          ctx.beginPath(); ctx.arc(x * 256, y * 256, 21, 0, Math.PI * 2); ctx.fill();
+        }
+      } else {
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "bold 76px sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText("■", 128, 134);
       }
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
       return tex;
     }
 
-    // Ordre Three.js BoxGeometry : +X, -X, +Y (top), -Y (bottom), +Z (front), -Z (back)
-    const baseMaterials = [3, 4, 1, 6, 2, 5].map(
-      (v) => new THREE.MeshStandardMaterial({ map: makeFaceTexture(v), roughness: 0.35 })
-    );
-    const dieGeo = new THREE.BoxGeometry(0.95, 0.95, 0.95);
+    const texCache = new Map();
+    function getMat(val, kind) {
+      const key = `${kind}_${val}`;
+      if (!texCache.has(key)) {
+        texCache.set(key, new THREE.MeshStandardMaterial({
+          map: makeFaceTex(val, kind),
+          roughness: kind === "ice" ? 0.12 : 0.45
+        }));
+      }
+      return texCache.get(key);
+    }
 
-    const dice = [];
-    let grid = [];
-    let score = 0;
-    let time = 90;
-    let timer = null;
-    let busy = false;
+    const dieGeo = new THREE.BoxGeometry(0.96, 0.96, 0.96);
+    let board = [];
+    let devilPos = { r: 2, c: 2 };
+    let mode = "trial";
+    let score = 0, chain = 1, timerVal = 90, movesLeft = 18, coopTokens = 2;
+    let clockId = null, busy = false;
 
     const scoreEl = document.getElementById("score");
-    const timeEl = document.getElementById("time");
+    const chainEl = document.getElementById("chain");
+    const statLabelEl = document.getElementById("statLabel");
+    const bannerEl = document.getElementById("banner");
 
-    function gridToWorld(r, c) {
+    function showBanner(txt) {
+      bannerEl.textContent = txt;
+      bannerEl.classList.add("show");
+      setTimeout(() => bannerEl.classList.remove("show"), 900);
+    }
+
+    function worldPos(r, c) {
       return new THREE.Vector3(c * STEP - OFFSET, 0, r * STEP - OFFSET);
     }
 
-    // Etat logique des faces d'un dé : top, bottom, north(-Z), south(+Z), east(+X), west(-X)
-    function randomOrientation() {
-      const f = { top: 1, bottom: 6, south: 2, north: 5, east: 3, west: 4 };
-      const rolls = 1 + Math.floor(Math.random() * 5);
-      const dirs = ["up", "down", "left", "right"];
-      for (let i = 0; i < rolls; i++) {
-        const d = dirs[Math.floor(Math.random() * 4)];
-        rotateFaces(f, d);
-      }
-      return f;
+    function randomFaces() {
+      const top = 1 + Math.floor(Math.random() * 6);
+      const bottom = OPP[top];
+      const rem = [1, 2, 3, 4, 5, 6].filter((n) => n !== top && n !== bottom);
+      return { top, bottom, north: rem[0], south: rem[1], east: rem[2], west: rem[3] };
     }
 
     function rotateFaces(f, dir) {
@@ -151,166 +200,251 @@
       if (dir === "left")  { f.top = t.east;  f.east  = t.bottom; f.bottom = t.west;  f.west  = t.top; }
     }
 
-    function syncMeshToFaces(die) {
-      const mats = [
-        baseMaterials[die.faces.east - 1],
-        baseMaterials[die.faces.west - 1],
-        baseMaterials[die.faces.top - 1],
-        baseMaterials[die.faces.bottom - 1],
-        baseMaterials[die.faces.south - 1],
-        baseMaterials[die.faces.north - 1]
-      ];
-      // On recalcule proprement via mapping valeur -> matériau
-      const byVal = { 3: baseMaterials[0], 4: baseMaterials[1], 1: baseMaterials[2], 6: baseMaterials[3], 2: baseMaterials[4], 5: baseMaterials[5] };
+    function applyMaterials(die) {
+      const f = die.faces;
       die.mesh.material = [
-        byVal[die.faces.east],
-        byVal[die.faces.west],
-        byVal[die.faces.top],
-        byVal[die.faces.bottom],
-        byVal[die.faces.south],
-        byVal[die.faces.north]
+        getMat(f.east, die.kind), getMat(f.west, die.kind),
+        getMat(f.top, die.kind),  getMat(f.bottom, die.kind),
+        getMat(f.south, die.kind), getMat(f.north, die.kind)
       ];
     }
 
-    function createDie(r, c) {
-      const mesh = new THREE.Mesh(dieGeo, baseMaterials.slice());
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mesh.position.copy(gridToWorld(r, c));
+    function createDie(r, c, kind = "normal") {
+      const mesh = new THREE.Mesh(dieGeo, []);
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      mesh.position.copy(worldPos(r, c));
       scene.add(mesh);
-      const die = { r, c, mesh, faces: randomOrientation() };
-      syncMeshToFaces(die);
-      mesh.userData.die = die;
+      const die = { r, c, kind, faces: randomFaces(), mesh };
+      applyMaterials(die);
       return die;
     }
 
-    function initGame() {
-      dice.forEach((d) => scene.remove(d.mesh));
-      dice.length = 0;
-      grid = Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
-      score = 0;
-      time = 90;
-      busy = false;
+    function clearBoard() {
+      for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
+        if (board[r]?.[c]) scene.remove(board[r][c].mesh);
+      }
+      board = Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
+    }
+
+    function updateHud() {
       scoreEl.textContent = score;
-      timeEl.textContent = time;
-
-      for (let r = 0; r < SIZE; r++) {
-        for (let c = 0; c < SIZE; c++) {
-          const d = createDie(r, c);
-          dice.push(d);
-          grid[r][c] = d;
-        }
-      }
-      clearInterval(timer);
-      timer = setInterval(() => {
-        if (time > 0) {
-          time--;
-          timeEl.textContent = time;
-          if (time === 0) alert("Partie terminée ! Score : " + score);
-        }
-      }, 1000);
+      chainEl.textContent = chain;
+      if (mode === "trial") statLabelEl.innerHTML = `Temps <span id="statVal">${timerVal}s</span>`;
+      if (mode === "puzzle") statLabelEl.innerHTML = `Coups <span id="statVal">${movesLeft}</span>`;
+      if (mode === "coop") statLabelEl.innerHTML = `Jokers <span id="statVal">${coopTokens}</span>`;
     }
 
-    function rollDie(die, dir) {
-      if (busy || time <= 0) return;
-      busy = true;
+    function syncDevil() {
+      const p = worldPos(devilPos.r, devilPos.c);
+      devil.position.set(p.x, 0, p.z);
+    }
 
-      const axis = (dir === "up" || dir === "down")
-        ? new THREE.Vector3(1, 0, 0)
-        : new THREE.Vector3(0, 0, 1);
-      const sign = (dir === "up" || dir === "left") ? -1 : 1;
-      const start = performance.now();
-      const dur = 180;
+    function initMode() {
+      clearInterval(clockId);
+      clearBoard();
+      mode = document.getElementById("mode").value;
+      score = 0; chain = 1; timerVal = 90; movesLeft = 18; coopTokens = 2;
+      devilPos = { r: 2, c: 2 };
 
-      function step(now) {
-        const p = Math.min((now - start) / dur, 1);
-        const angle = p * (Math.PI / 2) * sign;
-        die.mesh.rotation.set(0, 0, 0);
-        die.mesh.rotateOnWorldAxis(axis, angle);
-        die.mesh.position.y = Math.sin(p * Math.PI) * 0.25;
+      if (mode === "puzzle") {
+        // Grille puzzle ciblée : paires/groupes prêts à être alignés en peu de coups
+        const preset = [
+          [2,2,3,4,5],
+          [2,3,4,5,6],
+          [3,4,5,6,2],
+          [4,5,6,2,3],
+          [5,6,2,3,4]
+        ];
+        for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
+          const d = createDie(r, c, "normal");
+          d.faces.top = preset[r][c];
+          d.faces.bottom = OPP[preset[r][c]];
+          applyMaterials(d);
+          board[r][c] = d;
+        }
+      } else {
+        for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
+          if (r === 2 && c === 2) continue; // Case de départ libre pour le diable
+          const rollKind = Math.random();
+          const kind = rollKind < 0.08 ? "stone" : (rollKind < 0.16 ? "ice" : (rollKind < 0.24 ? "wood" : "normal"));
+          board[r][c] = createDie(r, c, kind);
+        }
+      }
 
-        if (p < 1) {
-          requestAnimationFrame(step);
-        } else {
+      syncDevil();
+      updateHud();
+
+      if (mode === "trial") {
+        clockId = setInterval(() => {
+          timerVal--;
+          updateHud();
+          if (timerVal <= 0) {
+            clearInterval(clockId);
+            alert(`Fin Trial ! Score : ${score}`);
+          }
+        }, 1000);
+      }
+    }
+
+    function animateRoll(die, fromR, fromC, toR, toC, dir) {
+      return new Promise((resolve) => {
+        const axis = (dir === "up" || dir === "down") ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
+        const sign = (dir === "up" || dir === "left") ? -1 : 1;
+        const pFrom = worldPos(fromR, fromC);
+        const pTo = worldPos(toR, toC);
+        const t0 = performance.now(), dur = 190;
+
+        function frame(now) {
+          const p = Math.min((now - t0) / dur, 1);
+          die.mesh.position.lerpVectors(pFrom, pTo, p);
+          die.mesh.position.y = Math.sin(p * Math.PI) * 0.22;
           die.mesh.rotation.set(0, 0, 0);
-          die.mesh.position.y = 0;
-          rotateFaces(die.faces, dir);
-          syncMeshToFaces(die);
-          checkMatches();
-          busy = false;
+          die.mesh.rotateOnWorldAxis(axis, p * Math.PI * 0.5 * sign);
+          if (p < 1) requestAnimationFrame(frame);
+          else {
+            die.mesh.position.copy(pTo);
+            die.mesh.rotation.set(0, 0, 0);
+            rotateFaces(die.faces, dir);
+            applyMaterials(die);
+            resolve();
+          }
         }
-      }
-      requestAnimationFrame(step);
+        requestAnimationFrame(frame);
+      });
     }
 
-    function checkMatches() {
-      const seen = Array.from({ length: SIZE }, () => Array(SIZE).fill(false));
-      let cleared = 0;
+    async function resolveChains() {
+      chain = 1;
+      while (true) {
+        const seen = Array.from({ length: SIZE }, () => Array(SIZE).fill(false));
+        const toClear = [];
 
-      for (let r = 0; r < SIZE; r++) {
-        for (let c = 0; c < SIZE; c++) {
-          if (seen[r][c]) continue;
-          const val = grid[r][c].faces.top;
-          if (val === 1) continue; // Les 1 ne s'auto-détruisent pas seuls
-          const q = [[r, c]], group = [];
+        for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
+          const d = board[r][c];
+          if (!d || seen[r][c] || d.kind === "stone" || d.kind === "wood") continue;
+          const val = d.faces.top;
+          const q = [[r, c]], grp = [];
           seen[r][c] = true;
           while (q.length) {
             const [rr, cc] = q.pop();
-            group.push(grid[rr][cc]);
+            grp.push(board[rr][cc]);
             for (const [dr, dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
               const nr = rr + dr, nc = cc + dc;
-              if (nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE && !seen[nr][nc] && grid[nr][nc].faces.top === val) {
-                seen[nr][nc] = true;
-                q.push([nr, nc]);
+              if (nr>=0 && nr<SIZE && nc>=0 && nc<SIZE && !seen[nr][nc] && board[nr][nc] && board[nr][nc].kind !== "stone" && board[nr][nc].kind !== "wood" && board[nr][nc].faces.top === val) {
+                seen[nr][nc] = true; q.push([nr, nc]);
               }
             }
           }
-          if (group.length >= val) {
-            cleared += group.length;
-            for (const d of group) {
-              d.faces = randomOrientation();
-              syncMeshToFaces(d);
+          if (grp.length === val) {
+            score += val * grp.length * chain;
+            toClear.push(...grp);
+          }
+        }
+
+        if (!toClear.length) break;
+        showBanner(`CHAÎNE x${chain} !`);
+        for (const d of toClear) {
+          scene.remove(d.mesh);
+          board[d.r][d.c] = null;
+        }
+        chain++;
+        updateHud();
+
+        // Chute / tassement vers le centre ou spawn en Trial/Coop
+        if (mode !== "puzzle") {
+          for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
+            if (!board[r][c] && !(r === devilPos.r && c === devilPos.c) && Math.random() < 0.72) {
+              board[r][c] = createDie(r, c, Math.random() < 0.12 ? "ice" : "normal");
             }
           }
         }
+        await new Promise((res) => setTimeout(res, 220));
       }
-      if (cleared) {
-        score += cleared * 30;
-        scoreEl.textContent = score;
+
+      if (mode === "puzzle") {
+        const remaining = board.flat().filter(Boolean).length;
+        if (remaining === 0) {
+          const stars = movesLeft >= 6 ? "★★★" : (movesLeft >= 2 ? "★★☆" : "★☆☆");
+          alert(`Puzzle réussi ${stars} ! Score : ${score}`);
+        } else if (movesLeft <= 0) {
+          alert(`Plus de coups ! Dés restants : ${remaining}`);
+        }
       }
+      updateHud();
     }
 
-    // Détection tactile / souris directe sur un dé
-    const raycaster = new THREE.Raycaster();
-    const pointer = new THREE.Vector2();
-    let activeDie = null;
-    let startX = 0, startY = 0;
+    async function handleSwipe(dir) {
+      if (busy) return;
+      if (mode === "trial" && timerVal <= 0) return;
+      if (mode === "puzzle" && movesLeft <= 0) return;
 
-    function pickDie(clientX, clientY) {
-      pointer.x = (clientX / innerWidth) * 2 - 1;
-      pointer.y = -(clientY / innerHeight) * 2 + 1;
-      raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects(dice.map((d) => d.mesh));
-      return hits.length ? hits[0].object.userData.die : null;
+      const delta = { up: [-1,0], down: [1,0], left: [0,-1], right: [0,1] }[dir];
+      const nr = devilPos.r + delta[0], nc = devilPos.c + delta[1];
+      if (nr < 0 || nr >= SIZE || nc < 0 || nc >= SIZE) return;
+
+      busy = true;
+      const target = board[nr][nc];
+
+      if (!target) {
+        devilPos = { r: nr, c: nc };
+        syncDevil();
+      } else if (target.kind === "stone") {
+        showBanner("ACIER BLOQUÉ");
+      } else {
+        let destR = nr + delta[0], destC = nc + delta[1];
+        if (destR >= 0 && destR < SIZE && destC >= 0 && destC < SIZE && !board[destR][destC]) {
+          if (target.kind === "ice") {
+            const slideR = destR + delta[0], slideC = destC + delta[1];
+            if (slideR >= 0 && slideR < SIZE && slideC >= 0 && slideC < SIZE && !board[slideR][slideC]) {
+              destR = slideR; destC = slideC;
+            }
+          }
+          board[nr][nc] = null;
+          board[destR][destC] = target;
+          target.r = destR; target.c = destC;
+          await animateRoll(target, nr, nc, destR, destC, dir);
+          devilPos = { r: nr, c: nc };
+          syncDevil();
+          if (mode === "puzzle") movesLeft--;
+          await resolveChains();
+        } else {
+          // Rotation sur place si poussée bloquée (sauf bois qui tourne librement)
+          await animateRoll(target, nr, nc, nr, nc, dir);
+          if (mode === "puzzle") movesLeft--;
+          await resolveChains();
+        }
+      }
+
+      if (mode === "coop") {
+        const occupied = board.flat().filter(Boolean).length;
+        if (occupied >= SIZE * SIZE - 1) {
+          if (coopTokens > 0) {
+            coopTokens--;
+            showBanner("JOKER COOP : PLATEAU PURGÉ");
+            for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
+              if (board[r][c] && Math.random() < 0.45) {
+                scene.remove(board[r][c].mesh);
+                board[r][c] = null;
+              }
+            }
+            updateHud();
+          } else {
+            alert(`Débordement Coop ! Score final : ${score}`);
+          }
+        }
+      }
+      busy = false;
     }
 
-    renderer.domElement.addEventListener("pointerdown", (e) => {
-      activeDie = pickDie(e.clientX, e.clientY);
-      startX = e.clientX;
-      startY = e.clientY;
-    });
-
+    let sx = 0, sy = 0, dragging = false;
+    renderer.domElement.addEventListener("pointerdown", (e) => { sx = e.clientX; sy = e.clientY; dragging = true; });
     renderer.domElement.addEventListener("pointerup", (e) => {
-      if (!activeDie) return;
-      const dx = e.clientX - startX;
-      const dy = e.clientY - startY;
-      if (Math.hypot(dx, dy) > 18) {
-        const dir = Math.abs(dx) > Math.abs(dy)
-          ? (dx > 0 ? "right" : "left")
-          : (dy > 0 ? "down" : "up");
-        rollDie(activeDie, dir);
-      }
-      activeDie = null;
+      if (!dragging) return;
+      dragging = false;
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (Math.hypot(dx, dy) < 22) return;
+      const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up");
+      handleSwipe(dir);
     });
 
     window.addEventListener("resize", () => {
@@ -319,14 +453,15 @@
       renderer.setSize(innerWidth, innerHeight);
     });
 
-    document.getElementById("reset").onclick = initGame;
-    initGame();
+    document.getElementById("mode").onchange = initMode;
+    document.getElementById("reset").onclick = initMode;
 
-    function animate() {
-      requestAnimationFrame(animate);
+    initMode();
+    (function loop() {
+      requestAnimationFrame(loop);
+      devil.position.y = Math.abs(Math.sin(performance.now() * 0.006)) * 0.14;
       renderer.render(scene, camera);
-    }
-    animate();
+    })();
   </script>
 </body>
 </html>
