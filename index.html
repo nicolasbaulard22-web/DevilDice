@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
-  <title>Devil Dice — Arena 3D</title>
+  <title>Dice Guardian 3D</title>
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
     html, body {
       margin: 0; padding: 0; width: 100%; height: 100%;
-      overflow: hidden; background: #0c0714; color: #fff7ed;
+      overflow: hidden; background: #090b14; color: #f8fafc;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       touch-action: none;
     }
@@ -18,42 +18,41 @@
       pointer-events: none;
     }
     .panel {
-      display: flex; align-items: center; gap: 10px;
-      background: linear-gradient(180deg, rgba(35, 16, 48, 0.88), rgba(17, 8, 28, 0.92));
-      border: 1px solid rgba(255, 122, 69, 0.45);
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.9), rgba(9, 13, 24, 0.94));
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
       padding: 8px 14px; border-radius: 14px;
-      font-weight: 800; font-size: 0.92rem; letter-spacing: 0.02em;
+      font-weight: 800; font-size: 0.88rem;
     }
-    .stat span { color: #ffba49; font-variant-numeric: tabular-nums; }
+    .stat span { color: #38bdf8; font-variant-numeric: tabular-nums; }
+    .stat.warn span { color: #fb7185; }
     .actions { display: flex; gap: 8px; pointer-events: auto; }
     button {
-      background: linear-gradient(180deg, #ff5f45, #d92646);
-      color: #fff; border: 1px solid rgba(255, 220, 180, 0.4);
-      padding: 8px 14px; border-radius: 12px; font-weight: 800; font-size: 0.86rem;
-      box-shadow: 0 4px 14px rgba(217, 38, 70, 0.45); cursor: pointer;
+      background: linear-gradient(180deg, #0ea5e9, #2563eb);
+      color: #fff; border: 1px solid rgba(186, 230, 253, 0.4);
+      padding: 8px 13px; border-radius: 12px; font-weight: 800; font-size: 0.84rem;
+      cursor: pointer;
     }
     button.secondary {
-      background: rgba(35, 16, 48, 0.9);
-      border-color: rgba(255, 186, 73, 0.45);
-      box-shadow: none;
+      background: rgba(15, 23, 42, 0.92);
+      border-color: rgba(56, 189, 248, 0.35);
     }
     #banner {
-      position: fixed; top: 68px; left: 50%; transform: translateX(-50%) scale(0.9);
+      position: fixed; top: 68px; left: 50%; transform: translateX(-50%) scale(0.92);
       z-index: 12; pointer-events: none; opacity: 0;
       padding: 8px 18px; border-radius: 999px;
-      background: linear-gradient(90deg, #ff4d4d, #ff9f1c);
-      color: #16060a; font-weight: 900; font-size: 1rem; letter-spacing: 0.06em;
-      box-shadow: 0 0 28px rgba(255, 95, 69, 0.8);
+      background: linear-gradient(90deg, #38bdf8, #818cf8);
+      color: #070b14; font-weight: 900; font-size: 0.98rem; letter-spacing: 0.05em;
       transition: opacity 0.2s ease, transform 0.2s ease;
     }
-    #banner.show { opacity: 1; transform: translateX(-50%) scale(1.06); }
+    #banner.show { opacity: 1; transform: translateX(-50%) scale(1.05); }
     #hint {
       position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
       z-index: 10; pointer-events: none;
-      background: rgba(17, 8, 28, 0.82); border: 1px solid rgba(255, 122, 69, 0.35);
-      color: #fed7aa; padding: 7px 16px; border-radius: 999px;
-      font-size: 0.82rem; font-weight: 600; white-space: nowrap;
+      background: rgba(9, 13, 24, 0.85); border: 1px solid rgba(56, 189, 248, 0.3);
+      color: #bae6fd; padding: 7px 15px; border-radius: 999px;
+      font-size: 0.8rem; font-weight: 600; white-space: nowrap;
     }
   </style>
 </head>
@@ -61,8 +60,9 @@
   <div id="hud">
     <div class="panel">
       <div class="stat">SCORE <span id="score">0</span></div>
+      <div class="stat warn">COUPS <span id="moves">25</span></div>
       <div class="stat">TEMPS <span id="time">120</span>s</div>
-      <div class="stat">CHAÎNE <span id="chain">x1</span></div>
+      <div class="stat">REMPLISSAGE <span id="fill">0%</span></div>
     </div>
     <div class="actions">
       <button id="soundBtn" class="secondary">🔊 Son</button>
@@ -70,7 +70,7 @@
     </div>
   </div>
   <div id="banner">COMBO !</div>
-  <div id="hint">Glisse avec le doigt pour déplacer le diable et rouler les dés</div>
+  <div id="hint">1 doigt : pousser/rouler · 2 doigts : tourner le plateau 3D</div>
 
   <script type="module">
     import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
@@ -79,45 +79,53 @@
     const STEP = 1.18;
     const OFFSET = ((SIZE - 1) * STEP) / 2;
     const OPP = { 1: 6, 6: 1, 2: 5, 5: 2, 3: 4, 4: 3 };
+    const MAX_MOVES = 25;
+    const MAX_FILL = 0.75;
 
-    // ---------- AUDIO (Web Audio API) ----------
-    let audioCtx = null;
-    let soundOn = true;
+    // ---------- AUDIO ----------
+    let audioCtx = null, soundOn = true;
     function ensureAudio() {
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       if (audioCtx.state === "suspended") audioCtx.resume();
     }
-    function playTone(freq, endFreq, dur, type = "triangle", vol = 0.14) {
+    function tone(f1, f2, dur, type = "triangle", vol = 0.12) {
       if (!soundOn) return;
       ensureAudio();
       const now = audioCtx.currentTime;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, now);
-      osc.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
-      gain.gain.setValueAtTime(vol, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-      osc.connect(gain).connect(audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + dur + 0.02);
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(f1, now);
+      o.frequency.exponentialRampToValueAtTime(Math.max(40, f2), now + dur);
+      g.gain.setValueAtTime(vol, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(now); o.stop(now + dur + 0.02);
     }
-    const sfxStep = () => playTone(190, 110, 0.06, "sine", 0.08);
-    const sfxRoll = () => playTone(260, 140, 0.12, "square", 0.07);
-    const sfxClear = (c) => {
-      playTone(320 + c * 90, 740 + c * 120, 0.22, "sawtooth", 0.11);
-      playTone(520 + c * 60, 980, 0.28, "triangle", 0.09);
-    };
 
-    // ---------- SCENE & UNIVERS ----------
+    // ---------- SCÈNE & CAMÉRA ORBITALE ----------
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0c0714);
-    scene.fog = new THREE.FogExp2(0x160a24, 0.036);
+    scene.background = new THREE.Color(0x090b14);
+    scene.fog = new THREE.FogExp2(0x0b1024, 0.032);
 
     const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 100);
-    const baseCamPos = new THREE.Vector3(0, 9.8, 9.4);
-    camera.position.copy(baseCamPos);
-    camera.lookAt(0, -0.2, 0.3);
+    const orbit = { yaw: 0.35, pitch: 0.78, dist: 14.2 };
+    let shake = 0;
+
+    function updateCamera() {
+      const cp = Math.cos(orbit.pitch), sp = Math.sin(orbit.pitch);
+      const cy = Math.cos(orbit.yaw), sy = Math.sin(orbit.yaw);
+      camera.position.set(
+        orbit.dist * cp * sy,
+        orbit.dist * sp,
+        orbit.dist * cp * cy
+      );
+      if (shake > 0) {
+        camera.position.x += (Math.random() - 0.5) * shake;
+        camera.position.y += (Math.random() - 0.5) * shake;
+      }
+      camera.lookAt(0, -0.1, 0);
+    }
+    updateCamera();
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(innerWidth, innerHeight);
@@ -126,36 +134,32 @@
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.body.appendChild(renderer.domElement);
 
-    // Lumières chaudes / froides type arène volcanique
-    scene.add(new THREE.HemisphereLight(0xffb4a2, 0x1d1135, 0.85));
-    const keyLight = new THREE.DirectionalLight(0xfff1d6, 1.35);
-    keyLight.position.set(6, 14, 7);
+    scene.add(new THREE.HemisphereLight(0x93c5fd, 0x0f172a, 0.9));
+    const keyLight = new THREE.DirectionalLight(0xe0f2fe, 1.3);
+    keyLight.position.set(7, 15, 8);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
     scene.add(keyLight);
 
-    const rimLight = new THREE.PointLight(0xff4d4d, 2.2, 26);
-    rimLight.position.set(-7, 4, -6);
-    scene.add(rimLight);
-    const rimLight2 = new THREE.PointLight(0x6d28d9, 2.0, 26);
-    rimLight2.position.set(7, 4, -5);
-    scene.add(rimLight2);
+    const neonA = new THREE.PointLight(0x38bdf8, 2.2, 26);
+    neonA.position.set(-7, 4, -6);
+    scene.add(neonA);
+    const neonB = new THREE.PointLight(0x818cf8, 2.0, 26);
+    neonB.position.set(7, 4, 6);
+    scene.add(neonB);
 
-    // Dalle damier texturée
-    function makeArenaTexture() {
+    // Plateau
+    function makeArenaTex() {
       const c = document.createElement("canvas");
       c.width = 512; c.height = 512;
       const ctx = c.getContext("2d");
-      const n = SIZE;
-      const cell = 512 / n;
-      for (let r = 0; r < n; r++) {
-        for (let col = 0; col < n; col++) {
-          ctx.fillStyle = (r + col) % 2 === 0 ? "#241633" : "#1a1026";
-          ctx.fillRect(col * cell, r * cell, cell, cell);
-          ctx.strokeStyle = "rgba(255, 138, 76, 0.16)";
-          ctx.lineWidth = 3;
-          ctx.strokeRect(col * cell + 2, r * cell + 2, cell - 4, cell - 4);
-        }
+      const cell = 512 / SIZE;
+      for (let r = 0; r < SIZE; r++) for (let col = 0; col < SIZE; col++) {
+        ctx.fillStyle = (r + col) % 2 === 0 ? "#131c31" : "#0d1424";
+        ctx.fillRect(col * cell, r * cell, cell, cell);
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.16)";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(col * cell + 2, r * cell + 2, cell - 4, cell - 4);
       }
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -165,126 +169,63 @@
     const arenaW = SIZE * STEP;
     const platform = new THREE.Mesh(
       new THREE.BoxGeometry(arenaW, 0.6, arenaW),
-      new THREE.MeshStandardMaterial({ map: makeArenaTexture(), roughness: 0.55, metalness: 0.15 })
+      new THREE.MeshStandardMaterial({ map: makeArenaTex(), roughness: 0.5, metalness: 0.2 })
     );
     platform.position.y = -0.8;
     platform.receiveShadow = true;
     scene.add(platform);
 
-    // Bordure lumineuse + socle inférieur
-    const frame = new THREE.Mesh(
-      new THREE.BoxGeometry(arenaW + 0.55, 0.32, arenaW + 0.55),
-      new THREE.MeshStandardMaterial({ color: 0x3b1f2b, emissive: 0x7f1d1d, emissiveIntensity: 0.45, roughness: 0.4 })
+    const rim = new THREE.Mesh(
+      new THREE.BoxGeometry(arenaW + 0.5, 0.25, arenaW + 0.5),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x0284c7, emissiveIntensity: 0.65 })
     );
-    frame.position.y = -1.02;
-    scene.add(frame);
+    rim.position.y = -1.0;
+    scene.add(rim);
 
-    const glowUnder = new THREE.Mesh(
-      new THREE.PlaneGeometry(42, 42),
-      new THREE.MeshBasicMaterial({ color: 0x2a0817 })
-    );
-    glowUnder.rotation.x = -Math.PI / 2;
-    glowUnder.position.y = -2.4;
-    scene.add(glowUnder);
-
-    // Piliers volcaniques & braises flottantes autour de l'arène
-    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x1e1326, roughness: 0.8 });
-    const crystalMat = new THREE.MeshStandardMaterial({ color: 0xff5f45, emissive: 0xff3b1f, emissiveIntensity: 1.4 });
-    const pillarCorners = [
-      [-arenaW / 2 - 1.3, -arenaW / 2 - 1.3],
-      [ arenaW / 2 + 1.3, -arenaW / 2 - 1.3],
-      [-arenaW / 2 - 1.3,  arenaW / 2 + 1.3],
-      [ arenaW / 2 + 1.3,  arenaW / 2 + 1.3]
-    ];
-    const floatingCrystals = [];
-    for (const [px, pz] of pillarCorners) {
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.65, 3.2, 6), pillarMat);
-      p.position.set(px, -0.8, pz);
-      scene.add(p);
-      const cr = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), crystalMat);
-      cr.position.set(px, 1.4, pz);
-      scene.add(cr);
-      floatingCrystals.push(cr);
-    }
-
-    // ---------- PERSONNAGE : PETIT DIABLE ARTICULÉ ----------
-    function buildDevil() {
+    // ---------- NOUVEAU PERSONNAGE : GARDIEN NÉON (DEBOUT SUR LE DÉ) ----------
+    function buildGuardian() {
       const g = new THREE.Group();
-      const redMat = new THREE.MeshStandardMaterial({ color: 0xff334b, roughness: 0.35 });
-      const darkMat = new THREE.MeshStandardMaterial({ color: 0x1f0b17, roughness: 0.6 });
-      const capeMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.55, side: THREE.DoubleSide });
-      const hornMat = new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.3 });
-      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-      const pupilMat = new THREE.MeshBasicMaterial({ color: 0x09040a });
+      const armor = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.45, roughness: 0.25 });
+      const core = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.6, roughness: 0.35 });
+      const visor = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 1.5 });
+      const scarf = new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.5 });
 
-      // Corps
-      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.48, 12), redMat);
-      torso.position.y = 0.42;
-      torso.castShadow = true;
-      g.add(torso);
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.42, 0.34), armor);
+      torso.position.y = 0.38; torso.castShadow = true; g.add(torso);
 
-      // Cape
-      const cape = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.58, 6, 1, true, -0.8, 1.6), capeMat);
-      cape.position.set(0, 0.38, -0.14);
-      cape.rotation.x = 0.35;
-      g.add(cape);
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.12, 10), core);
+      neck.position.y = 0.62; g.add(neck);
 
-      // Tête
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 16), redMat);
-      head.position.y = 0.86;
-      head.castShadow = true;
-      g.add(head);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 0.38), armor);
+      head.position.y = 0.82; head.castShadow = true; g.add(head);
 
-      // Cornes
-      const hGeo = new THREE.ConeGeometry(0.08, 0.28, 8);
-      const hL = new THREE.Mesh(hGeo, hornMat); hL.position.set(-0.18, 1.12, 0.02); hL.rotation.z = 0.45;
-      const hR = new THREE.Mesh(hGeo, hornMat); hR.position.set( 0.18, 1.12, 0.02); hR.rotation.z = -0.45;
-      g.add(hL, hR);
+      const eyeBand = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.1, 0.06), visor);
+      eyeBand.position.set(0, 0.83, 0.18); g.add(eyeBand);
 
-      // Yeux expressifs
-      for (const sx of [-0.1, 0.1]) {
-        const e = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 10), eyeMat);
-        e.position.set(sx, 0.88, 0.22);
-        const pu = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), pupilMat);
-        pu.position.set(sx, 0.88, 0.27);
-        g.add(e, pu);
-      }
+      const crest = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.18, 0.44), visor);
+      crest.position.set(0, 1.04, -0.02); g.add(crest);
 
-      // Bras
-      const armGeo = new THREE.CylinderGeometry(0.065, 0.055, 0.32, 8);
-      const aL = new THREE.Mesh(armGeo, redMat); aL.position.set(-0.28, 0.48, 0.08); aL.rotation.z = 0.6; aL.rotation.x = -0.5;
-      const aR = new THREE.Mesh(armGeo, redMat); aR.position.set( 0.28, 0.48, 0.08); aR.rotation.z = -0.6; aR.rotation.x = -0.5;
-      g.add(aL, aR);
+      const shoulderGeo = new THREE.BoxGeometry(0.2, 0.22, 0.36);
+      const sL = new THREE.Mesh(shoulderGeo, core); sL.position.set(-0.33, 0.48, 0);
+      const sR = new THREE.Mesh(shoulderGeo, core); sR.position.set( 0.33, 0.48, 0);
+      g.add(sL, sR);
 
-      // Pieds
-      const footGeo = new THREE.BoxGeometry(0.14, 0.1, 0.22);
-      const fL = new THREE.Mesh(footGeo, darkMat); fL.position.set(-0.12, 0.08, 0.06);
-      const fR = new THREE.Mesh(footGeo, darkMat); fR.position.set( 0.12, 0.08, 0.06);
-      g.add(fL, fR);
+      const legGeo = new THREE.BoxGeometry(0.15, 0.22, 0.18);
+      const lL = new THREE.Mesh(legGeo, core); lL.position.set(-0.14, 0.11, 0);
+      const lR = new THREE.Mesh(legGeo, core); lR.position.set( 0.14, 0.11, 0);
+      g.add(lL, lR);
 
-      // Queue
-      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.04, 0.45, 6), redMat);
-      tail.position.set(0, 0.32, -0.32); tail.rotation.x = 1.0;
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.14, 4), hornMat);
-      tip.position.set(0, 0.45, -0.52); tip.rotation.x = 0.8;
-      g.add(tail, tip);
-
-      // Halo sous le perso pour bien le repérer
-      const halo = new THREE.Mesh(
-        new THREE.RingGeometry(0.32, 0.44, 24),
-        new THREE.MeshBasicMaterial({ color: 0xffba49, side: THREE.DoubleSide, transparent: true, opacity: 0.7 })
-      );
-      halo.rotation.x = -Math.PI / 2;
-      halo.position.y = -0.46;
-      g.add(halo);
+      const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.42), scarf);
+      ribbon.position.set(0, 0.54, -0.32); ribbon.rotation.x = -0.25;
+      g.add(ribbon);
 
       return g;
     }
 
-    const devil = buildDevil();
-    scene.add(devil);
+    const guardian = buildGuardian();
+    scene.add(guardian);
 
-    // ---------- TEXTURES DES DÉS ----------
+    // ---------- DÉS ----------
     const faceColors = { 1: "#f8fafc", 2: "#38bdf8", 3: "#34d399", 4: "#facc15", 5: "#fb923c", 6: "#f43f5e" };
     const pipMap = {
       1: [[0.5, 0.5]],
@@ -294,67 +235,56 @@
       5: [[0.26, 0.26], [0.74, 0.26], [0.5, 0.5], [0.26, 0.74], [0.74, 0.74]],
       6: [[0.26, 0.24], [0.74, 0.24], [0.26, 0.5], [0.74, 0.5], [0.26, 0.76], [0.74, 0.76]]
     };
-
     const matCache = new Map();
     function getDieMat(val) {
       if (matCache.has(val)) return matCache.get(val);
       const c = document.createElement("canvas");
       c.width = 256; c.height = 256;
       const ctx = c.getContext("2d");
-      ctx.fillStyle = faceColors[val];
-      ctx.fillRect(0, 0, 256, 256);
-      ctx.strokeStyle = "rgba(12, 7, 20, 0.28)";
-      ctx.lineWidth = 18;
+      ctx.fillStyle = faceColors[val]; ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = "rgba(9, 11, 20, 0.3)"; ctx.lineWidth = 18;
       ctx.strokeRect(9, 9, 238, 238);
-      ctx.fillStyle = "#12071b";
+      ctx.fillStyle = "#090b14";
       for (const [x, y] of pipMap[val]) {
         ctx.beginPath(); ctx.arc(x * 256, y * 256, 22, 0, Math.PI * 2); ctx.fill();
       }
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
-      const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35, metalness: 0.08 });
+      const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35 });
       matCache.set(val, mat);
       return mat;
     }
 
     const dieGeo = new THREE.BoxGeometry(0.98, 0.98, 0.98);
     const particles = [];
-    let shake = 0;
 
-    function spawnExplosion(pos, colorHex) {
-      const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+    function spawnParticles(pos, hex) {
+      const mat = new THREE.MeshBasicMaterial({ color: hex });
       for (let i = 0; i < 12; i++) {
         const m = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), mat);
         m.position.copy(pos);
-        const angle = Math.random() * Math.PI * 2;
-        const speed = 2.0 + Math.random() * 2.8;
+        const a = Math.random() * Math.PI * 2, sp = 2 + Math.random() * 2.5;
         scene.add(m);
-        particles.push({
-          mesh: m,
-          vx: Math.cos(angle) * speed,
-          vy: 2.6 + Math.random() * 2.5,
-          vz: Math.sin(angle) * speed,
-          life: 0.55
-        });
+        particles.push({ mesh: m, vx: Math.cos(a)*sp, vy: 2.5+Math.random()*2.5, vz: Math.sin(a)*sp, life: 0.55 });
       }
       shake = 0.22;
     }
 
-    // ---------- LOGIQUE DU JEU ----------
+    // ---------- ÉTAT & LIMITES ----------
     let board = [];
-    let devilPos = { r: 3, c: 3 };
-    let score = 0, timeLeft = 120, chain = 1;
-    let busy = false, timerId = null;
+    let pos = { r: 3, c: 3 };
+    let score = 0, movesLeft = MAX_MOVES, timeLeft = 120, busy = false, gameOver = false, timerId = null;
 
     const scoreEl = document.getElementById("score");
+    const movesEl = document.getElementById("moves");
     const timeEl = document.getElementById("time");
-    const chainEl = document.getElementById("chain");
+    const fillEl = document.getElementById("fill");
     const bannerEl = document.getElementById("banner");
 
     function showBanner(msg) {
       bannerEl.textContent = msg;
       bannerEl.classList.add("show");
-      setTimeout(() => bannerEl.classList.remove("show"), 950);
+      setTimeout(() => bannerEl.classList.remove("show"), 1100);
     }
 
     function worldPos(r, c) {
@@ -387,8 +317,7 @@
 
     function spawnDie(r, c) {
       const mesh = new THREE.Mesh(dieGeo, []);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
+      mesh.castShadow = true; mesh.receiveShadow = true;
       mesh.position.copy(worldPos(r, c));
       scene.add(mesh);
       const die = { r, c, faces: randomFaces(), mesh };
@@ -397,13 +326,32 @@
       return die;
     }
 
-    function syncDevil(dir) {
-      const p = worldPos(devilPos.r, devilPos.c);
-      devil.position.set(p.x, 0, p.z);
-      if (dir === "up") devil.rotation.y = Math.PI;
-      if (dir === "down") devil.rotation.y = 0;
-      if (dir === "left") devil.rotation.y = -Math.PI / 2;
-      if (dir === "right") devil.rotation.y = Math.PI / 2;
+    function syncGuardian(dir) {
+      const p = worldPos(pos.r, pos.c);
+      const hasDieUnder = Boolean(board[pos.r]?.[pos.c]);
+      // Debout sur le dé si une case contient un dé, sinon sur la dalle
+      guardian.position.set(p.x, hasDieUnder ? 0.49 : -0.49, p.z);
+      if (dir === "up") guardian.rotation.y = Math.PI;
+      if (dir === "down") guardian.rotation.y = 0;
+      if (dir === "left") guardian.rotation.y = -Math.PI / 2;
+      if (dir === "right") guardian.rotation.y = Math.PI / 2;
+    }
+
+    function updateLimitsHud() {
+      const count = board.flat().filter(Boolean).length;
+      const pct = Math.round((count / (SIZE * SIZE)) * 100);
+      scoreEl.textContent = score;
+      movesEl.textContent = movesLeft;
+      timeEl.textContent = timeLeft;
+      fillEl.textContent = `${pct}%`;
+
+      if (!gameOver && (movesLeft <= 0 || timeLeft <= 0 || pct >= MAX_FILL * 100)) {
+        gameOver = true;
+        clearInterval(timerId);
+        const reason = movesLeft <= 0 ? "Coups épuisés" : (timeLeft <= 0 ? "Temps écoulé" : "Débordement (75%+)") ;
+        showBanner("GAME OVER");
+        setTimeout(() => alert(`Game Over (${reason}) ! Score final : ${score}`), 150);
+      }
     }
 
     function initGame() {
@@ -412,45 +360,43 @@
         if (board[r]?.[c]) scene.remove(board[r][c].mesh);
       }
       board = Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
-      score = 0; timeLeft = 120; chain = 1; busy = false;
-      devilPos = { r: 3, c: 3 };
-      scoreEl.textContent = score;
-      timeEl.textContent = timeLeft;
-      chainEl.textContent = `x${chain}`;
+      score = 0; movesLeft = MAX_MOVES; timeLeft = 120; busy = false; gameOver = false;
+      pos = { r: 3, c: 3 };
 
-      // Plateau aéré (~42% rempli pour laisser circuler le diable)
+      // Dé de départ sous le gardien + arène aérée
+      spawnDie(3, 3);
       for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
-        if (Math.abs(r - 3) <= 1 && Math.abs(c - 3) <= 1 && !(r === 3 && c === 3)) {
-          if (Math.random() < 0.45) spawnDie(r, c);
-        } else if (!(r === 3 && c === 3) && Math.random() < 0.36) {
-          spawnDie(r, c);
-        }
+        if (r === 3 && c === 3) continue;
+        if (Math.random() < 0.34) spawnDie(r, c);
       }
-      syncDevil("down");
+      syncGuardian("down");
+      updateLimitsHud();
 
       timerId = setInterval(() => {
-        if (timeLeft > 0) {
+        if (!gameOver && timeLeft > 0) {
           timeLeft--;
-          timeEl.textContent = timeLeft;
-          if (timeLeft === 0) showBanner("TEMPS ÉCOULÉ !");
+          updateLimitsHud();
         }
       }, 1000);
     }
 
-    function animateRoll(die, fromR, fromC, toR, toC, dir) {
+    function animateRoll(die, fromR, fromC, toR, toC, dir, carryGuardian) {
       return new Promise((resolve) => {
-        sfxRoll();
+        tone(250, 130, 0.12, "square", 0.06);
         const axis = (dir === "up" || dir === "down") ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
         const sign = (dir === "up" || dir === "left") ? -1 : 1;
-        const pFrom = worldPos(fromR, fromC);
-        const pTo = worldPos(toR, toC);
-        const t0 = performance.now(), dur = 175;
+        const pFrom = worldPos(fromR, fromC), pTo = worldPos(toR, toC);
+        const t0 = performance.now(), dur = 180;
+
         function frame(now) {
           const p = Math.min((now - t0) / dur, 1);
           die.mesh.position.lerpVectors(pFrom, pTo, p);
-          die.mesh.position.y = Math.sin(p * Math.PI) * 0.28;
+          die.mesh.position.y = Math.sin(p * Math.PI) * 0.25;
           die.mesh.rotation.set(0, 0, 0);
           die.mesh.rotateOnWorldAxis(axis, p * Math.PI * 0.5 * sign);
+          if (carryGuardian) {
+            guardian.position.set(die.mesh.position.x, die.mesh.position.y + 0.49, die.mesh.position.z);
+          }
           if (p < 1) requestAnimationFrame(frame);
           else {
             die.mesh.position.copy(pTo);
@@ -465,21 +411,19 @@
     }
 
     async function checkChains() {
-      chain = 1;
+      let chain = 1;
       while (true) {
         const seen = Array.from({ length: SIZE }, () => Array(SIZE).fill(false));
         const toClear = [];
-
         for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
           const d = board[r][c];
           if (!d || seen[r][c]) continue;
           const val = d.faces.top;
-          if (val === 1) continue; // Les 1 servent de blocage / appui
+          if (val === 1) continue;
           const q = [[r, c]], grp = [];
           seen[r][c] = true;
           while (q.length) {
-            const [rr, cc] = q.pop();
-            grp.push(board[rr][cc]);
+            const [rr, cc] = q.pop(); grp.push(board[rr][cc]);
             for (const [dr, dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
               const nr = rr + dr, nc = cc + dc;
               if (nr>=0 && nr<SIZE && nc>=0 && nc<SIZE && !seen[nr][nc] && board[nr][nc] && board[nr][nc].faces.top === val) {
@@ -488,87 +432,132 @@
             }
           }
           if (grp.length >= val) {
-            score += val * grp.length * chain * 10;
+            score += val * grp.length * chain * 15;
             toClear.push(...grp);
           }
         }
-
         if (!toClear.length) break;
-        sfxClear(chain);
-        showBanner(chain > 1 ? `CHAÎNE x${chain} !` : "BOOM !");
+        tone(340 + chain * 90, 780 + chain * 110, 0.22, "sawtooth", 0.1);
+        showBanner(chain > 1 ? `CHAÎNE x${chain} !` : "COMBO !");
         for (const d of toClear) {
-          spawnExplosion(d.mesh.position, faceColors[d.faces.top]);
+          spawnParticles(d.mesh.position, faceColors[d.faces.top]);
           scene.remove(d.mesh);
           board[d.r][d.c] = null;
         }
-        scoreEl.textContent = score;
-        chainEl.textContent = `x${chain}`;
         chain++;
-
-        // Fait réapparaître 2 dés aléatoires pour garder le jeu vivant
-        let added = 0;
-        for (let tries = 0; tries < 25 && added < 2; tries++) {
-          const rr = Math.floor(Math.random() * SIZE);
-          const cc = Math.floor(Math.random() * SIZE);
-          if (!board[rr][cc] && !(rr === devilPos.r && cc === devilPos.c)) {
-            spawnDie(rr, cc); added++;
-          }
-        }
-        await new Promise((r) => setTimeout(r, 200));
+        syncGuardian();
+        await new Promise((r) => setTimeout(r, 210));
       }
-      chainEl.textContent = "x1";
+      // Apparition lente d'1 dé pour créer la pression de débordement
+      for (let tries = 0; tries < 20; tries++) {
+        const rr = Math.floor(Math.random() * SIZE), cc = Math.floor(Math.random() * SIZE);
+        if (!board[rr][cc]) { spawnDie(rr, cc); break; }
+      }
+      syncGuardian();
+      updateLimitsHud();
     }
 
     async function move(dir) {
-      if (busy || timeLeft <= 0) return;
+      if (busy || gameOver) return;
       const delta = { up: [-1,0], down: [1,0], left: [0,-1], right: [0,1] }[dir];
-      const nr = devilPos.r + delta[0], nc = devilPos.c + delta[1];
+      const nr = pos.r + delta[0], nc = pos.c + delta[1];
       if (nr < 0 || nr >= SIZE || nc < 0 || nc >= SIZE) return;
 
       busy = true;
-      const target = board[nr][nc];
-      if (!target) {
-        devilPos = { r: nr, c: nc };
-        sfxStep();
-        syncDevil(dir);
+      movesLeft = Math.max(0, movesLeft - 1);
+      const currentDie = board[pos.r][pos.c];
+      const targetDie = board[nr][nc];
+
+      if (currentDie && !targetDie) {
+        // Le gardien fait rouler le dé sur lequel il est debout vers la case vide
+        board[pos.r][pos.c] = null;
+        board[nr][nc] = currentDie;
+        currentDie.r = nr; currentDie.c = nc;
+        pos = { r: nr, c: nc };
+        syncGuardian(dir);
+        await animateRoll(currentDie, pos.r - delta[0], pos.c - delta[1], nr, nc, dir, true);
+        syncGuardian(dir);
+      } else if (!targetDie) {
+        pos = { r: nr, c: nc };
+        tone(190, 110, 0.06, "sine", 0.07);
+        syncGuardian(dir);
       } else {
         const destR = nr + delta[0], destC = nc + delta[1];
         if (destR >= 0 && destR < SIZE && destC >= 0 && destC < SIZE && !board[destR][destC]) {
           board[nr][nc] = null;
-          board[destR][destC] = target;
-          target.r = destR; target.c = destC;
-          devilPos = { r: nr, c: nc };
-          syncDevil(dir);
-          await animateRoll(target, nr, nc, destR, destC, dir);
-          await checkChains();
+          board[destR][destC] = targetDie;
+          targetDie.r = destR; targetDie.c = destC;
+          pos = { r: nr, c: nc };
+          syncGuardian(dir);
+          await animateRoll(targetDie, nr, nc, destR, destC, dir, false);
         } else {
-          // Si le dé est collé au bord/un autre dé, le diable le fait pivoter sur place
-          syncDevil(dir);
-          await animateRoll(target, nr, nc, nr, nc, dir);
-          await checkChains();
+          pos = { r: nr, c: nc };
+          syncGuardian(dir);
+          await animateRoll(targetDie, nr, nc, nr, nc, dir, false);
         }
       }
+
+      await checkChains();
       busy = false;
     }
 
-    // Tactile (swipe) & Clavier
-    let sx = 0, sy = 0, dragging = false;
+    // ---------- TACTILE : 1 DOIGT = SWIPE JEU, 2 DOIGTS = ROTATION 3D ----------
+    const pointers = new Map();
+    let swipeStart = null, lastOrbitPt = null;
+
+    function dirFromScreenDelta(dx, dy) {
+      const angle = Math.atan2(dy, dx);
+      const camYaw = orbit.yaw;
+      const worldX = dx * Math.cos(camYaw) + dy * Math.sin(camYaw);
+      const worldZ = -dx * Math.sin(camYaw) + dy * Math.cos(camYaw);
+      return Math.abs(worldX) > Math.abs(worldZ)
+        ? (worldX > 0 ? "right" : "left")
+        : (worldZ > 0 ? "down" : "up");
+    }
+
     renderer.domElement.addEventListener("pointerdown", (e) => {
       ensureAudio();
-      sx = e.clientX; sy = e.clientY; dragging = true;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 1) {
+        swipeStart = { x: e.clientX, y: e.clientY };
+      } else if (pointers.size === 2) {
+        swipeStart = null;
+        const pts = [...pointers.values()];
+        lastOrbitPt = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+      }
     });
-    renderer.domElement.addEventListener("pointerup", (e) => {
-      if (!dragging) return;
-      dragging = false;
-      const dx = e.clientX - sx, dy = e.clientY - sy;
-      if (Math.hypot(dx, dy) < 20) return;
-      move(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up"));
+
+    renderer.domElement.addEventListener("pointermove", (e) => {
+      if (!pointers.has(e.pointerId)) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 2 && lastOrbitPt) {
+        const pts = [...pointers.values()];
+        const mx = (pts[0].x + pts[1].x) / 2, my = (pts[0].y + pts[1].y) / 2;
+        orbit.yaw -= (mx - lastOrbitPt.x) * 0.012;
+        orbit.pitch = Math.max(0.32, Math.min(1.25, orbit.pitch + (my - lastOrbitPt.y) * 0.008));
+        lastOrbitPt = { x: mx, y: my };
+      }
     });
+
+    function endPointer(e) {
+      if (pointers.size === 1 && swipeStart) {
+        const dx = e.clientX - swipeStart.x, dy = e.clientY - swipeStart.y;
+        if (Math.hypot(dx, dy) > 22) move(dirFromScreenDelta(dx, dy));
+      }
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) lastOrbitPt = null;
+      swipeStart = null;
+    }
+    renderer.domElement.addEventListener("pointerup", endPointer);
+    renderer.domElement.addEventListener("pointercancel", endPointer);
+
     window.addEventListener("keydown", (e) => {
       if (e.key === "ArrowUp") move("up");
       if (e.key === "ArrowDown") move("down");
       if (e.key === "ArrowLeft") move("left");
       if (e.key === "ArrowRight") move("right");
+      if (e.key === "q") orbit.yaw -= 0.18;
+      if (e.key === "e") orbit.yaw += 0.18;
     });
 
     document.getElementById("resetBtn").onclick = initGame;
@@ -576,7 +565,6 @@
       soundOn = !soundOn;
       e.target.textContent = soundOn ? "🔊 Son" : "🔇 Muet";
     };
-
     window.addEventListener("resize", () => {
       camera.aspect = innerWidth / innerHeight;
       camera.updateProjectionMatrix();
@@ -585,49 +573,26 @@
 
     initGame();
     let prev = performance.now();
-    (function animate(now) {
-      requestAnimationFrame(animate);
+    (function loop(now) {
+      requestAnimationFrame(loop);
       const dt = Math.min((now - prev) / 1000, 0.05);
       prev = now;
 
-      // Animation idle du diable
-      devil.position.y = Math.abs(Math.sin(now * 0.0055)) * 0.1;
+      // Respiration légère du gardien debout sur le dé
+      const hasDieUnder = Boolean(board[pos.r]?.[pos.c]);
+      guardian.position.y = (hasDieUnder ? 0.49 : -0.49) + Math.abs(Math.sin(now * 0.005)) * 0.05;
 
-      // Cristaux flottants autour de l'arène
-      floatingCrystals.forEach((cr, i) => {
-        cr.rotation.y += dt * 1.4;
-        cr.position.y = 1.4 + Math.sin(now * 0.002 + i) * 0.28;
-      });
-
-      // Particules d'explosion
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
-        p.life -= dt;
-        p.vy -= 9.5 * dt;
-        p.mesh.position.x += p.vx * dt;
-        p.mesh.position.y += p.vy * dt;
-        p.mesh.position.z += p.vz * dt;
+        p.life -= dt; p.vy -= 9.5 * dt;
+        p.mesh.position.x += p.vx * dt; p.mesh.position.y += p.vy * dt; p.mesh.position.z += p.vz * dt;
         p.mesh.rotation.x += dt * 6;
         p.mesh.scale.setScalar(Math.max(p.life * 1.8, 0.01));
-        if (p.life <= 0) {
-          scene.remove(p.mesh);
-          particles.splice(i, 1);
-        }
+        if (p.life <= 0) { scene.remove(p.mesh); particles.splice(i, 1); }
       }
 
-      // Micro-secousse caméra lors des explosions
-      if (shake > 0) {
-        shake = Math.max(0, shake - dt * 1.1);
-        camera.position.set(
-          baseCamPos.x + (Math.random() - 0.5) * shake,
-          baseCamPos.y + (Math.random() - 0.5) * shake,
-          baseCamPos.z
-        );
-      } else {
-        camera.position.copy(baseCamPos);
-      }
-      camera.lookAt(0, -0.2, 0.3);
-
+      if (shake > 0) shake = Math.max(0, shake - dt * 1.1);
+      updateCamera();
       renderer.render(scene, camera);
     })(performance.now());
   </script>
