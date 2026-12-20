@@ -183,8 +183,8 @@
     const START_TIME = 150;
     const SPAWN_MIN = 1.0;
     const SPAWN_MAX = 3.2;
-    const RISE_DURATION = 1.15;
-    const SINK_DURATION = 1.45;
+    const RISE_DURATION = 4.2;
+    const SINK_DURATION = 4.5;
     const BEST_KEY = "echec_dice_best_score";
 
     let audioCtx = null, soundOn = true;
@@ -623,19 +623,19 @@
       }
     }
 
-    async function checkMatches() {
+    function checkMatches() {
       let timeBonus = 0;
       const seen = Array.from({ length: SIZE }, () => Array(SIZE).fill(false));
       const toClear = [];
 
       for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
-        const d = board[r][c]; if (!d || d.sinking || d.rising || seen[r][c]) continue;
+        const d = board[r][c]; if (!d || d.sinking || seen[r][c]) continue;
         const val = d.faces.top, q = [[r, c]], grp = []; seen[r][c] = true;
         while (q.length) {
           const [rr, cc] = q.pop(); grp.push(board[rr][cc]);
           for (const [dr, dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
             const nr = rr + dr, nc = cc + dc;
-            if (nr>=0 && nr<SIZE && nc>=0 && nc<SIZE && !seen[nr][nc] && board[nr][nc] && !board[nr][nc].sinking && !board[nr][nc].rising && board[nr][nc].faces.top === val) {
+            if (nr>=0 && nr<SIZE && nc>=0 && nc<SIZE && !seen[nr][nc] && board[nr][nc] && !board[nr][nc].sinking && board[nr][nc].faces.top === val) {
               seen[nr][nc] = true; q.push([nr, nc]);
             }
           }
@@ -676,12 +676,10 @@
 
       if (onFloor) {
         if (nextDie && nextDie.rising && !nextDie.sinking) {
-          // Remonte UNIQUEMENT sur un dé qui est en train d'apparaître
           pos = { r: nr, c: nc };
           onFloor = false;
           await animateJump(fromR, fromC, true, nr, nc, false);
         } else if (nextDie && !nextDie.sinking) {
-          // Pousse le dé SANS le faire tourner, et reste au sol
           const pr = nr + delta[0], pc = nc + delta[1];
           const canPush = pr >= 0 && pr < SIZE && pc >= 0 && pc < SIZE && !board[pr][pc];
           if (canPush) {
@@ -695,27 +693,23 @@
               animateJump(fromR, fromC, true, nr, nc, true),
               animateSlideDie(nextDie, nr, nc, pr, pc)
             ]);
-            await checkMatches();
+            checkMatches();
           } else {
-            // Bloqué contre un bord ou un autre dé : reste au sol
             pos = { r: fromR, c: fromC };
             onFloor = true;
             syncMarker();
           }
         } else {
-          // Se promène au sol sur le plateau
           pos = { r: nr, c: nc };
           onFloor = true;
           await animateJump(fromR, fromC, true, nr, nc, true);
         }
       } else if (nextDie && !nextDie.sinking) {
-        // Saut sur un dé existant
         pos = { r: nr, c: nc };
         onFloor = false;
         await animateJump(fromR, fromC, false, nr, nc, false);
-        if (!nextDie.rising) await checkMatches();
+        checkMatches();
       } else if (currentDie && !currentDie.sinking) {
-        // Roulage avec rotation vers une case vide
         board[fromR][fromC] = null;
         board[nr][nc] = currentDie;
         currentDie.r = nr;
@@ -723,9 +717,8 @@
         pos = { r: nr, c: nc };
         onFloor = false;
         await animateRollWithMarker(currentDie, fromR, fromC, nr, nc, dir);
-        await checkMatches();
+        checkMatches();
       } else {
-        // Descend sur le plateau vide
         pos = { r: nr, c: nc };
         onFloor = true;
         await animateJump(fromR, fromC, false, nr, nc, true);
@@ -821,6 +814,7 @@
             rItem.die.sinking = false;
           }
           risingDice.splice(i, 1);
+          if (started && !gameOver) checkMatches();
         }
       }
 
