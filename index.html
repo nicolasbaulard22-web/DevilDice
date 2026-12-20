@@ -138,7 +138,7 @@
       <div class="stat">SCORE <span id="score">0</span></div>
       <div class="stat">RECORD <span id="hudBest" class="best-val">0</span></div>
       <div class="stat">TEMPS <span id="timer">2:30</span></div>
-      <div class="stat">POP <span id="spawnBar">10s</span></div>
+      <div class="stat">POP <span id="spawnBar">2.5s</span></div>
     </div>
     <div class="actions">
       <button id="zoomOutBtn">−</button>
@@ -155,7 +155,8 @@
       <div class="home-best">MEILLEUR SCORE : <span id="bestScore">0</span></div>
       <div class="home-rules">
         Départ <b>2:30</b> · Combinaison = <b>+0.1s × dé</b><br />
-        Un dé pop toutes les <b>10s</b> · Plateau plein = <b>fin</b>
+        Poussée <b>sans rotation</b> · Descente lente de combo<br />
+        Pop aléatoire <b>1–4s</b> · Plateau plein = <b>fin</b>
       </div>
       <button id="startBtn">STAR</button>
     </div>
@@ -171,7 +172,7 @@
       <button id="replayBtn" class="primary">Rejouer</button>
     </div>
   </div>
-  <div id="hint">1 doigt : bouger/rouler · 2 doigts : tourner & zoomer</div>
+  <div id="hint">1 doigt : pousser/sauter · 2 doigts : tourner & zoomer</div>
 
   <script type="module">
     import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
@@ -181,7 +182,9 @@
     const OFFSET = ((SIZE - 1) * STEP_SIZE) / 2;
     const OPP = { 1: 6, 6: 1, 2: 5, 5: 2, 3: 4, 4: 3 };
     const START_TIME = 150;
-    const SPAWN_INTERVAL = 10;
+    const SPAWN_MIN = 1.0;
+    const SPAWN_MAX = 4.0;
+    const SINK_DURATION = 1.15; // descente lente pour laisser la fenêtre de combo
     const BEST_KEY = "echec_dice_best_score";
 
     let audioCtx = null, soundOn = true;
@@ -203,7 +206,7 @@
       o.start(now); o.stop(now + dur + 0.02);
     }
     const sfxJump = () => playTone(320, 560, 0.09, "sine", 0.1);
-    const sfxRoll = () => playTone(210, 120, 0.12, "square", 0.06);
+    const sfxPush = () => playTone(190, 145, 0.09, "triangle", 0.07);
     const sfxSink = () => playTone(420, 140, 0.18, "triangle", 0.11);
     const sfxSpawn = () => playTone(520, 740, 0.08, "sine", 0.07);
     const sfxStart = () => playTone(440, 880, 0.14, "triangle", 0.13);
@@ -344,7 +347,7 @@
       matCache.set(val, mat); return mat;
     }
 
-    const particles = [], bolts = [];
+    const particles = [], bolts = [], sinkingDice = [];
     function spawnBolt(pos) {
       const pts = [];
       for (let i = 0; i <= 7; i++) {
@@ -368,11 +371,15 @@
       shake = 0.34;
     }
 
-    let board = [], pos = { r: 2, c: 2 }, score = 0, busy = false;
+    function nextSpawnDelay() {
+      return SPAWN_MIN + Math.random() * (SPAWN_MAX - SPAWN_MIN);
+    }
+
+    let board = [], pos = { r: 2, c: 2 }, score = 0, busy = false, comboChain = 0;
     let bestScore = 0;
     let beatRecordThisRun = false;
     let timeLeft = START_TIME;
-    let spawnTimer = SPAWN_INTERVAL;
+    let spawnTimer = nextSpawnDelay();
     let started = false;
     let gameOver = false;
 
@@ -440,7 +447,7 @@
     function updateTimerUI() {
       timerEl.textContent = formatTime(timeLeft);
       timerEl.classList.toggle("low", started && timeLeft <= 15);
-      spawnBarEl.textContent = `${Math.max(0, Math.ceil(spawnTimer))}s`;
+      spawnBarEl.textContent = `${Math.max(0.1, spawnTimer).toFixed(1)}s`;
     }
 
     function showBanner(text) {
@@ -452,13 +459,6 @@
     function buildFaces(top = 1) {
       const bottom = OPP[top], rem = [1, 2, 3, 4, 5, 6].filter((v) => v !== top && v !== bottom);
       return { top, bottom, south: rem[0], north: OPP[rem[0]], east: rem[2], west: OPP[rem[2]] };
-    }
-    function rotateFaces(f, dir) {
-      const t = { ...f };
-      if (dir === "up") { f.top = t.south; f.south = t.bottom; f.bottom = t.north; f.north = t.top; }
-      if (dir === "down") { f.top = t.north; f.north = t.bottom; f.bottom = t.south; f.south = t.top; }
-      if (dir === "right") { f.top = t.west; f.west = t.bottom; f.bottom = t.east; f.east = t.top; }
-      if (dir === "left") { f.top = t.east; f.east = t.bottom; f.bottom = t.west; f.west = t.top; }
     }
     function applyDieMats(die) {
       const f = die.faces;
@@ -502,6 +502,8 @@
     function clearBoard() {
       for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) if (board[r]?.[c]) scene.remove(board[r][c].mesh);
       board = Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
+      for (const s of sinkingDice) scene.remove(s.mesh);
+      sinkingDice.length = 0;
     }
     function syncMarker(yOffset = 0) {
       const p = worldPos(pos.r, pos.c);
@@ -512,11 +514,12 @@
       busy = false;
       gameOver = false;
       beatRecordThisRun = false;
+      comboChain = 0;
       score = 0;
       scoreEl.textContent = score;
       newRecordBadgeEl.classList.remove("show");
       timeLeft = START_TIME;
-      spawnTimer = SPAWN_INTERVAL;
+      spawnTimer = nextSpawnDelay();
       updateTimerUI();
       gameOverEl.classList.remove("show");
       pos = { r: 2, c: 2 };
@@ -548,83 +551,84 @@
         requestAnimationFrame(frame);
       });
     }
-    function animateRollWithMarker(die, fromR, fromC, toR, toC, dir) {
+
+    // Poussée sans rotation (style Devil Dice) : le dé glisse en gardant sa face du dessus
+    function animatePushWithoutRotation(die, fromR, fromC, toR, toC) {
       return new Promise((resolve) => {
-        sfxRoll();
-        const axis = (dir === "up" || dir === "down") ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
-        const sign = (dir === "up" || dir === "left") ? -1 : 1;
-        const pFrom = worldPos(fromR, fromC), pTo = worldPos(toR, toC), t0 = performance.now(), dur = 190;
+        sfxPush();
+        const pFrom = worldPos(fromR, fromC), pTo = worldPos(toR, toC), t0 = performance.now(), dur = 165;
+        die.mesh.rotation.set(0, 0, 0);
         function frame(now) {
           const p = Math.min((now - t0) / dur, 1);
           die.mesh.position.lerpVectors(pFrom, pTo, p);
-          die.mesh.position.y = Math.sin(p * Math.PI) * 0.25;
-          die.mesh.rotation.set(0, 0, 0); die.mesh.rotateOnWorldAxis(axis, p * Math.PI * 0.5 * sign);
+          die.mesh.position.y = Math.sin(p * Math.PI) * 0.06;
           activeMarker.position.set(die.mesh.position.x, die.mesh.position.y + 0.56, die.mesh.position.z);
           if (p < 1) requestAnimationFrame(frame);
-          else { die.mesh.position.copy(pTo); die.mesh.rotation.set(0, 0, 0); rotateFaces(die.faces, dir); applyDieMats(die); syncMarker(); resolve(); }
+          else { die.mesh.position.copy(pTo); die.mesh.rotation.set(0, 0, 0); syncMarker(); resolve(); }
         }
         requestAnimationFrame(frame);
       });
     }
-    function animateSinkWithLightning(diceToClear, chain) {
-      return new Promise((resolve) => {
-        sfxSink(); sfxThunder(chain); lightningLight.intensity = 7.5;
-        for (const d of diceToClear) spawnBolt(d.mesh.position);
-        const starts = diceToClear.map((d) => ({ d, y: d.mesh.position.y })), t0 = performance.now(), dur = 360;
-        function frame(now) {
-          const p = Math.min((now - t0) / dur, 1);
-          lightningLight.intensity = Math.max(0, 7.5 * (1 - p * 1.4));
-          for (const { d, y } of starts) { d.mesh.position.y = y - p * 1.25; d.mesh.scale.setScalar(1 - p * 0.35); }
-          if (p < 1) requestAnimationFrame(frame); else { lightningLight.intensity = 0; resolve(); }
-        }
-        requestAnimationFrame(frame);
-      });
-    }
-    async function checkMatches() {
-      let clearedAny = false, chain = 1;
-      while (true) {
-        const seen = Array.from({ length: SIZE }, () => Array(SIZE).fill(false)), toClear = [];
-        let timeBonus = 0;
 
-        for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
-          const d = board[r][c]; if (!d || seen[r][c]) continue;
-          const val = d.faces.top, q = [[r, c]], grp = []; seen[r][c] = true;
-          while (q.length) {
-            const [rr, cc] = q.pop(); grp.push(board[rr][cc]);
-            for (const [dr, dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
-              const nr = rr + dr, nc = cc + dc;
-              if (nr>=0 && nr<SIZE && nc>=0 && nc<SIZE && !seen[nr][nc] && board[nr][nc] && board[nr][nc].faces.top === val) { seen[nr][nc] = true; q.push([nr, nc]); }
-            }
-          }
-          const needed = val === 1 ? 2 : val;
-          if (grp.length >= needed) {
-            const removable = grp.filter((die) => !(die.r === pos.r && die.c === pos.c));
-            if (removable.length > 0) {
-              score += val * removable.length * chain * 20;
-              timeBonus += val * 0.1;
-              toClear.push(...removable);
-            }
-          }
-        }
-        if (!toClear.length) break;
-        clearedAny = true;
-        if (timeBonus > 0) {
-          timeLeft += timeBonus;
-          updateTimerUI();
-          const bonusTxt = `+${timeBonus.toFixed(1)}s`;
-          showBanner(chain > 1 ? `CHAÎNE x${chain}  ${bonusTxt}` : bonusTxt);
-        }
-        await animateSinkWithLightning(toClear, chain);
-        for (const d of toClear) { spawnParticles(d.mesh.position); scene.remove(d.mesh); if (board[d.r]?.[d.c] === d) board[d.r][d.c] = null; }
-        chain++;
-        updateScoreAndRecord(score);
-        await new Promise((r) => setTimeout(r, 150));
+    function startSlowSinkWithLightning(diceToClear, chain) {
+      sfxSink();
+      sfxThunder(chain);
+      lightningLight.intensity = 7.5;
+      for (const d of diceToClear) {
+        spawnBolt(d.mesh.position);
+        sinkingDice.push({ mesh: d.mesh, startY: d.mesh.position.y, age: 0, dur: SINK_DURATION, spawnedParticles: false });
       }
+    }
+
+    async function checkMatches() {
+      let clearedAny = false, timeBonus = 0, totalRemovable = 0;
+      const seen = Array.from({ length: SIZE }, () => Array(SIZE).fill(false));
+      const toClear = [];
+
+      for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
+        const d = board[r][c]; if (!d || seen[r][c]) continue;
+        const val = d.faces.top, q = [[r, c]], grp = []; seen[r][c] = true;
+        while (q.length) {
+          const [rr, cc] = q.pop(); grp.push(board[rr][cc]);
+          for (const [dr, dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+            const nr = rr + dr, nc = cc + dc;
+            if (nr>=0 && nr<SIZE && nc>=0 && nc<SIZE && !seen[nr][nc] && board[nr][nc] && board[nr][nc].faces.top === val) { seen[nr][nc] = true; q.push([nr, nc]); }
+          }
+        }
+        const needed = val === 1 ? 2 : val;
+        if (grp.length >= needed) {
+          const removable = grp.filter((die) => !(die.r === pos.r && die.c === pos.c));
+          if (removable.length > 0) {
+            comboChain = sinkingDice.length > 0 ? comboChain + 1 : 1;
+            score += val * removable.length * comboChain * 20;
+            timeBonus += val * 0.1;
+            totalRemovable += removable.length;
+            toClear.push(...removable);
+          }
+        }
+      }
+
+      if (!toClear.length) return;
+      clearedAny = true;
+
+      for (const d of toClear) {
+        if (board[d.r]?.[d.c] === d) board[d.r][d.c] = null;
+      }
+      startSlowSinkWithLightning(toClear, comboChain);
+
+      if (timeBonus > 0) {
+        timeLeft += timeBonus;
+        updateTimerUI();
+        const bonusTxt = `+${timeBonus.toFixed(1)}s`;
+        showBanner(comboChain > 1 ? `COMBO x${comboChain}  ${bonusTxt}` : bonusTxt);
+      }
+
       if (!board[pos.r][pos.c]) {
         const next = board.flat().find(Boolean);
         if (next) { pos = { r: next.r, c: next.c }; syncMarker(); } else spawnDie(pos.r, pos.c, buildFaces(2));
       }
-      if (clearedAny) {
+
+      if (clearedAny && totalRemovable > 0) {
         let added = 0;
         for (let tries = 0; tries < 20 && added < 2; tries++) {
           const free = getFreeCells();
@@ -634,9 +638,11 @@
           added++;
         }
       }
+
       updateScoreAndRecord(score);
       if (!gameOver && getFreeCells().length === 0) endGame("PLATEAU REMPLI");
     }
+
     async function move(dir) {
       if (!started || busy || gameOver) return;
       const delta = { up: [-1,0], down: [1,0], left: [0,-1], right: [0,1] }[dir];
@@ -645,11 +651,16 @@
       const currentDie = board[pos.r][pos.c], nextDie = board[nr][nc];
       if (!currentDie) return;
       busy = true;
-      if (nextDie) { pos = { r: nr, c: nc }; await animateJump(pos.r - delta[0], pos.c - delta[1], nr, nc); await checkMatches(); }
-      else {
-        const fromR = pos.r, fromC = pos.c; board[fromR][fromC] = null; board[nr][nc] = currentDie;
+      if (nextDie) {
+        pos = { r: nr, c: nc };
+        await animateJump(pos.r - delta[0], pos.c - delta[1], nr, nc);
+        await checkMatches();
+      } else {
+        const fromR = pos.r, fromC = pos.c;
+        board[fromR][fromC] = null; board[nr][nc] = currentDie;
         currentDie.r = nr; currentDie.c = nc; pos = { r: nr, c: nc };
-        await animateRollWithMarker(currentDie, fromR, fromC, nr, nc, dir); await checkMatches();
+        await animatePushWithoutRotation(currentDie, fromR, fromC, nr, nc);
+        await checkMatches();
       }
       busy = false;
     }
@@ -716,10 +727,31 @@
         }
         spawnTimer -= dt;
         if (spawnTimer <= 0 && !gameOver) {
-          spawnTimer = SPAWN_INTERVAL;
+          spawnTimer = nextSpawnDelay();
           spawnRandomDie();
         }
         updateTimerUI();
+      }
+
+      if (lightningLight.intensity > 0) {
+        lightningLight.intensity = Math.max(0, lightningLight.intensity - dt * 24);
+      }
+
+      for (let i = sinkingDice.length - 1; i >= 0; i--) {
+        const s = sinkingDice[i];
+        s.age += dt;
+        const p = Math.min(s.age / s.dur, 1);
+        s.mesh.position.y = s.startY - p * 1.45;
+        s.mesh.scale.setScalar(1 - p * 0.45);
+        if (p >= 0.85 && !s.spawnedParticles) {
+          s.spawnedParticles = true;
+          spawnParticles(s.mesh.position);
+        }
+        if (p >= 1) {
+          scene.remove(s.mesh);
+          sinkingDice.splice(i, 1);
+          if (sinkingDice.length === 0) comboChain = 0;
+        }
       }
 
       const pulse = 0.5 + 0.5 * Math.sin(now * 0.008);
