@@ -155,7 +155,7 @@
       <div class="home-best">MEILLEUR SCORE : <span id="bestScore">0</span></div>
       <div class="home-rules">
         Départ <b>2:30</b> · Combinaison = <b>+0.1s × dé</b><br />
-        Au sol : pousse les dés · Remonte sur un dé qui apparaît
+        Au sol : pousse sans tourner · Remonte sur un dé qui apparaît
       </div>
       <button type="button" id="startBtn">STAR</button>
     </div>
@@ -210,6 +210,7 @@
     }
     const sfxJump = () => playTone(320, 560, 0.09, "sine", 0.1);
     const sfxRoll = () => playTone(210, 120, 0.12, "square", 0.06);
+    const sfxSlide = () => playTone(160, 95, 0.11, "triangle", 0.08);
     const sfxSink = () => playTone(420, 140, 0.18, "triangle", 0.11);
     const sfxSpawn = () => playTone(440, 620, 0.14, "sine", 0.06);
     const sfxStart = () => playTone(440, 880, 0.14, "triangle", 0.13);
@@ -481,7 +482,7 @@
       const targetPos = worldPos(r, c, riseFromGround ? -1.55 : 0);
       mesh.position.copy(targetPos);
       addOutline(mesh, 1.045); scene.add(mesh);
-      const die = { r, c, faces: faces || buildFaces(1 + Math.floor(Math.random() * 6)), mesh, sinking: false };
+      const die = { r, c, faces: faces || buildFaces(1 + Math.floor(Math.random() * 6)), mesh, sinking: false, rising: riseFromGround };
       applyDieMats(die); board[r][c] = die;
       if (riseFromGround) {
         risingDice.push({ die, mesh, r, c, startY: -1.55, targetY: 0, age: 0, dur: RISE_DURATION });
@@ -581,19 +582,16 @@
       });
     }
 
-    function animatePushDie(die, fromR, fromC, toR, toC, dir) {
+    function animateSlideDie(die, fromR, fromC, toR, toC) {
       return new Promise((resolve) => {
-        sfxRoll();
-        const axis = (dir === "up" || dir === "down") ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
-        const sign = (dir === "up" || dir === "left") ? -1 : 1;
-        const pFrom = worldPos(fromR, fromC, 0), pTo = worldPos(toR, toC, 0), t0 = performance.now(), dur = 180;
+        sfxSlide();
+        const pFrom = worldPos(fromR, fromC, 0), pTo = worldPos(toR, toC, 0), t0 = performance.now(), dur = 175;
         function frame(now) {
           const p = Math.min((now - t0) / dur, 1);
           die.mesh.position.lerpVectors(pFrom, pTo, p);
-          die.mesh.position.y = Math.sin(p * Math.PI) * 0.2;
-          die.mesh.rotation.set(0, 0, 0); die.mesh.rotateOnWorldAxis(axis, p * Math.PI * 0.5 * sign);
+          die.mesh.position.y = 0;
           if (p < 1) requestAnimationFrame(frame);
-          else { die.mesh.position.copy(pTo); die.mesh.rotation.set(0, 0, 0); rotateFaces(die.faces, dir); applyDieMats(die); resolve(); }
+          else { die.mesh.position.copy(pTo); resolve(); }
         }
         requestAnimationFrame(frame);
       });
@@ -631,13 +629,13 @@
       const toClear = [];
 
       for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
-        const d = board[r][c]; if (!d || d.sinking || seen[r][c]) continue;
+        const d = board[r][c]; if (!d || d.sinking || d.rising || seen[r][c]) continue;
         const val = d.faces.top, q = [[r, c]], grp = []; seen[r][c] = true;
         while (q.length) {
           const [rr, cc] = q.pop(); grp.push(board[rr][cc]);
           for (const [dr, dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
             const nr = rr + dr, nc = cc + dc;
-            if (nr>=0 && nr<SIZE && nc>=0 && nc<SIZE && !seen[nr][nc] && board[nr][nc] && !board[nr][nc].sinking && board[nr][nc].faces.top === val) {
+            if (nr>=0 && nr<SIZE && nc>=0 && nc<SIZE && !seen[nr][nc] && board[nr][nc] && !board[nr][nc].sinking && !board[nr][nc].rising && board[nr][nc].faces.top === val) {
               seen[nr][nc] = true; q.push([nr, nc]);
             }
           }
@@ -677,31 +675,35 @@
       busy = true;
 
       if (onFloor) {
-        if (nextDie && !nextDie.sinking) {
+        if (nextDie && nextDie.rising && !nextDie.sinking) {
+          // Remonte UNIQUEMENT sur un dé qui est en train d'apparaître
+          pos = { r: nr, c: nc };
+          onFloor = false;
+          await animateJump(fromR, fromC, true, nr, nc, false);
+        } else if (nextDie && !nextDie.sinking) {
+          // Pousse le dé SANS le faire tourner, et reste au sol
           const pr = nr + delta[0], pc = nc + delta[1];
           const canPush = pr >= 0 && pr < SIZE && pc >= 0 && pc < SIZE && !board[pr][pc];
           if (canPush) {
-            // Pousse le dé d'une case et monte sur la case libérée
             board[nr][nc] = null;
             board[pr][pc] = nextDie;
             nextDie.r = pr;
             nextDie.c = pc;
             pos = { r: nr, c: nc };
-            onFloor = false;
+            onFloor = true;
             await Promise.all([
-              animateJump(fromR, fromC, true, nr, nc, false),
-              animatePushDie(nextDie, nr, nc, pr, pc, dir)
+              animateJump(fromR, fromC, true, nr, nc, true),
+              animateSlideDie(nextDie, nr, nc, pr, pc)
             ]);
             await checkMatches();
           } else {
-            // Sinon monte directement sur le dé
-            pos = { r: nr, c: nc };
-            onFloor = false;
-            await animateJump(fromR, fromC, true, nr, nc, false);
-            await checkMatches();
+            // Bloqué contre un bord ou un autre dé : reste au sol
+            pos = { r: fromR, c: fromC };
+            onFloor = true;
+            syncMarker();
           }
         } else {
-          // Avance au sol sur le plateau vide
+          // Se promène au sol sur le plateau
           pos = { r: nr, c: nc };
           onFloor = true;
           await animateJump(fromR, fromC, true, nr, nc, true);
@@ -711,7 +713,7 @@
         pos = { r: nr, c: nc };
         onFloor = false;
         await animateJump(fromR, fromC, false, nr, nc, false);
-        await checkMatches();
+        if (!nextDie.rising) await checkMatches();
       } else if (currentDie && !currentDie.sinking) {
         // Roulage avec rotation vers une case vide
         board[fromR][fromC] = null;
@@ -814,7 +816,10 @@
         rItem.mesh.position.y = rItem.startY + (rItem.targetY - rItem.startY) * easeOut;
         if (p >= 1) {
           rItem.mesh.position.y = rItem.targetY;
-          if (rItem.die) rItem.die.sinking = false;
+          if (rItem.die) {
+            rItem.die.rising = false;
+            rItem.die.sinking = false;
+          }
           risingDice.splice(i, 1);
         }
       }
