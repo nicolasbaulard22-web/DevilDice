@@ -26,6 +26,7 @@
       font-weight: 900; font-size: 0.82rem; letter-spacing: 0.02em;
     }
     .stat span { color: #fde047; font-variant-numeric: tabular-nums; }
+    .stat .best-val { color: #38bdf8; }
     #timer.low { color: #ff4d4d; }
     .actions { display: flex; flex-wrap: wrap; gap: 5px; pointer-events: auto; }
     button {
@@ -85,7 +86,7 @@
       font-size: 0.82rem; line-height: 1.5; color: #cbd5e1; font-weight: 600;
     }
     .home-best {
-      margin-bottom: 18px; font-size: 0.86rem; font-weight: 900; color: #fde047;
+      margin-bottom: 18px; font-size: 0.92rem; font-weight: 900; color: #38bdf8;
     }
     #startBtn {
       width: 100%;
@@ -110,7 +111,17 @@
       border-radius: 18px; padding: 26px 34px; text-align: center;
     }
     #gameOver h2 { margin: 0 0 8px; font-size: 1.6rem; color: #fde047; }
-    #gameOver p { margin: 0 0 18px; font-size: 1.05rem; font-weight: 800; }
+    #gameOver p { margin: 0 0 8px; font-size: 1.05rem; font-weight: 800; }
+    #gameOver .best-line { margin: 0 0 18px; font-size: 0.92rem; color: #38bdf8; font-weight: 900; }
+    #newRecordBadge {
+      display: none;
+      margin: 0 auto 12px;
+      width: fit-content;
+      background: #22c55e; color: #090b10;
+      border: 2px solid #090b10; border-radius: 999px;
+      padding: 3px 11px; font-size: 0.74rem; font-weight: 900; letter-spacing: 0.06em;
+    }
+    #newRecordBadge.show { display: block; }
     #hint {
       position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
       z-index: 10; pointer-events: none;
@@ -125,6 +136,7 @@
     <div class="panel">
       <div class="stat">ÉCHEC <span>DICE</span></div>
       <div class="stat">SCORE <span id="score">0</span></div>
+      <div class="stat">RECORD <span id="hudBest" class="best-val">0</span></div>
       <div class="stat">TEMPS <span id="timer">2:30</span></div>
       <div class="stat">POP <span id="spawnBar">10s</span></div>
     </div>
@@ -140,7 +152,7 @@
     <div class="home-card">
       <div class="home-tag">ARCADE 6×6</div>
       <h1 class="home-title">ÉCHEC <span>DICE</span></h1>
-      <div class="home-best">RECORD : <span id="bestScore">0</span></div>
+      <div class="home-best">MEILLEUR SCORE : <span id="bestScore">0</span></div>
       <div class="home-rules">
         Départ <b>2:30</b> · Combinaison = <b>+0.1s × dé</b><br />
         Un dé pop toutes les <b>10s</b> · Plateau plein = <b>fin</b>
@@ -152,8 +164,10 @@
   <div id="banner">COMBO!</div>
   <div id="gameOver">
     <div class="card">
+      <div id="newRecordBadge">NOUVEAU RECORD !</div>
       <h2 id="gameOverTitle">TEMPS ÉCOULÉ</h2>
       <p>Score final : <span id="finalScore">0</span></p>
+      <div class="best-line">Meilleur score : <span id="finalBest">0</span></div>
       <button id="replayBtn" class="primary">Rejouer</button>
     </div>
   </div>
@@ -355,12 +369,15 @@
     }
 
     let board = [], pos = { r: 2, c: 2 }, score = 0, busy = false;
+    let bestScore = 0;
+    let beatRecordThisRun = false;
     let timeLeft = START_TIME;
     let spawnTimer = SPAWN_INTERVAL;
     let started = false;
     let gameOver = false;
 
     const scoreEl = document.getElementById("score");
+    const hudBestEl = document.getElementById("hudBest");
     const bestScoreEl = document.getElementById("bestScore");
     const timerEl = document.getElementById("timer");
     const spawnBarEl = document.getElementById("spawnBar");
@@ -369,17 +386,34 @@
     const gameOverEl = document.getElementById("gameOver");
     const gameOverTitleEl = document.getElementById("gameOverTitle");
     const finalScoreEl = document.getElementById("finalScore");
+    const finalBestEl = document.getElementById("finalBest");
+    const newRecordBadgeEl = document.getElementById("newRecordBadge");
 
-    function getBestScore() {
-      return Number(localStorage.getItem(BEST_KEY) || 0);
+    function readBestScore() {
+      try {
+        const raw = Number(localStorage.getItem(BEST_KEY) || 0);
+        return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0;
+      } catch {
+        return 0;
+      }
+    }
+    function writeBestScore(val) {
+      try {
+        localStorage.setItem(BEST_KEY, String(val));
+      } catch {}
     }
     function syncBestScoreUI() {
-      bestScoreEl.textContent = getBestScore();
+      hudBestEl.textContent = bestScore;
+      bestScoreEl.textContent = bestScore;
+      finalBestEl.textContent = bestScore;
     }
-    function saveBestScoreIfNeeded() {
-      const prevBest = getBestScore();
-      if (score > prevBest) {
-        localStorage.setItem(BEST_KEY, String(score));
+    function updateScoreAndRecord(nextScore) {
+      score = nextScore;
+      scoreEl.textContent = score;
+      if (score > bestScore) {
+        bestScore = score;
+        beatRecordThisRun = true;
+        writeBestScore(bestScore);
         syncBestScoreUI();
       }
     }
@@ -387,9 +421,11 @@
     function endGame(reasonTitle) {
       if (gameOver) return;
       gameOver = true;
-      saveBestScoreIfNeeded();
+      updateScoreAndRecord(score);
+      syncBestScoreUI();
       gameOverTitleEl.textContent = reasonTitle;
       finalScoreEl.textContent = score;
+      newRecordBadgeEl.classList.toggle("show", beatRecordThisRun && score > 0);
       gameOverEl.classList.add("show");
     }
 
@@ -475,10 +511,12 @@
       clearBoard();
       busy = false;
       gameOver = false;
+      beatRecordThisRun = false;
       score = 0;
+      scoreEl.textContent = score;
+      newRecordBadgeEl.classList.remove("show");
       timeLeft = START_TIME;
       spawnTimer = SPAWN_INTERVAL;
-      scoreEl.textContent = score;
       updateTimerUI();
       gameOverEl.classList.remove("show");
       pos = { r: 2, c: 2 };
@@ -578,7 +616,8 @@
         }
         await animateSinkWithLightning(toClear, chain);
         for (const d of toClear) { spawnParticles(d.mesh.position); scene.remove(d.mesh); if (board[d.r]?.[d.c] === d) board[d.r][d.c] = null; }
-        chain++; scoreEl.textContent = score; saveBestScoreIfNeeded();
+        chain++;
+        updateScoreAndRecord(score);
         await new Promise((r) => setTimeout(r, 150));
       }
       if (!board[pos.r][pos.c]) {
@@ -595,8 +634,7 @@
           added++;
         }
       }
-      scoreEl.textContent = score;
-      saveBestScoreIfNeeded();
+      updateScoreAndRecord(score);
       if (!gameOver && getFreeCells().length === 0) endGame("PLATEAU REMPLI");
     }
     async function move(dir) {
@@ -660,6 +698,7 @@
     });
     window.addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
+    bestScore = readBestScore();
     syncBestScoreUI();
     loadTrial();
     let prev = performance.now();
