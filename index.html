@@ -155,7 +155,7 @@
       <div class="home-best">MEILLEUR SCORE : <span id="bestScore">0</span></div>
       <div class="home-rules">
         Départ <b>2:30</b> · Combinaison = <b>+0.1s × dé</b><br />
-        Descente & montée très lentes · Remonte sur place
+        Descente & montée très lentes · Mouvement libre
       </div>
       <button id="startBtn">STAR</button>
     </div>
@@ -183,9 +183,9 @@
     const START_TIME = 150;
     const SPAWN_MIN = 1.0;
     const SPAWN_MAX = 4.0;
-    const RESURFACE_DELAY = 1.1;  // pause en bas avant de remonter sur place
-    const RISE_DURATION = 2.6;      // montée très lente depuis sous le plateau
-    const SINK_DURATION = 3.2;      // descente très lente sur combinaison
+    const RESURFACE_DELAY = 1.1;
+    const RISE_DURATION = 2.6;
+    const SINK_DURATION = 3.2;
     const BEST_KEY = "echec_dice_best_score";
 
     let audioCtx = null, soundOn = true;
@@ -483,7 +483,7 @@
       const die = { r, c, faces: faces || buildFaces(1 + Math.floor(Math.random() * 6)), mesh, sinking: false };
       applyDieMats(die); board[r][c] = die;
       if (riseFromGround) {
-        risingDice.push({ die, mesh, startY: -1.55, targetY: 0, age: 0, dur: RISE_DURATION });
+        risingDice.push({ die, mesh, r, c, startY: -1.55, targetY: 0, age: 0, dur: RISE_DURATION, followMarker: false });
       }
       return die;
     }
@@ -599,7 +599,7 @@
     }
 
     async function checkMatches() {
-      let timeBonus = 0, totalRemovable = 0;
+      let timeBonus = 0;
       const seen = Array.from({ length: SIZE }, () => Array(SIZE).fill(false));
       const toClear = [];
 
@@ -620,7 +620,6 @@
           comboChain = sinkingDice.length > 0 ? comboChain + 1 : 1;
           score += val * grp.length * comboChain * 20;
           timeBonus += val * 0.1;
-          totalRemovable += grp.length;
           toClear.push(...grp);
         }
       }
@@ -644,17 +643,18 @@
       const nr = pos.r + delta[0], nc = pos.c + delta[1];
       if (nr < 0 || nr >= SIZE || nc < 0 || nc >= SIZE) return;
       const currentDie = board[pos.r][pos.c], nextDie = board[nr][nc];
-      if (!currentDie || currentDie.sinking) return;
-      if (nextDie && nextDie.sinking) return; // on attend que le dé remonte sur place
+      if (!currentDie) return;
       busy = true;
       if (nextDie) {
+        const fromR = pos.r, fromC = pos.c;
         pos = { r: nr, c: nc };
-        await animateJump(pos.r - delta[0], pos.c - delta[1], nr, nc);
-        await checkMatches();
+        await animateJump(fromR, fromC, nr, nc);
+        if (!nextDie.sinking) await checkMatches();
       } else {
         const fromR = pos.r, fromC = pos.c;
         board[fromR][fromC] = null; board[nr][nc] = currentDie;
-        currentDie.r = nr; currentDie.c = nc; pos = { r: nr, c: nc };
+        currentDie.r = nr; currentDie.c = nc; currentDie.sinking = false;
+        pos = { r: nr, c: nc };
         await animateRollWithMarker(currentDie, fromR, fromC, nr, nc, dir);
         await checkMatches();
       }
@@ -771,7 +771,6 @@
         } else {
           s.waitTimer -= dt;
           if (s.waitTimer <= 0) {
-            // Remonte lentement sur la même case avec une nouvelle face
             s.die.faces = buildFaces(1 + Math.floor(Math.random() * 6));
             applyDieMats(s.die);
             sfxSpawn();
