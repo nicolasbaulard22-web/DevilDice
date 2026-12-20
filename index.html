@@ -110,8 +110,7 @@
     };
 
     const scene = new THREE.Scene();
-    // Brouillard léger pour garder le château et les collines bien lisibles
-    scene.fog = new THREE.FogExp2(0x3a4870, 0.0055);
+    scene.fog = new THREE.FogExp2(0x3a4870, 0.0045);
 
     const camera = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, 0.1, 260);
     const orbit = { yaw: 0.48, pitch: 0.56, dist: 13.0, minDist: 6.2, maxDist: 24.0 };
@@ -136,22 +135,22 @@
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.body.appendChild(renderer.domElement);
 
-    // Dôme de ciel crépusculaire BD lisible
+    // Dôme de ciel crépusculaire BD avec halo
     function makeSkyDome() {
       const c = document.createElement("canvas");
       c.width = 4; c.height = 256;
       const ctx = c.getContext("2d");
       const grad = ctx.createLinearGradient(0, 0, 0, 256);
-      grad.addColorStop(0.0, "#141d3b");
-      grad.addColorStop(0.45, "#2d3b66");
-      grad.addColorStop(0.76, "#565d8f");
-      grad.addColorStop(1.0, "#857aa3");
+      grad.addColorStop(0.0, "#151f3d");
+      grad.addColorStop(0.42, "#32497a");
+      grad.addColorStop(0.75, "#6b88b8");
+      grad.addColorStop(1.0, "#b8c7de");
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 4, 256);
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
       return new THREE.Mesh(
-        new THREE.SphereGeometry(140, 24, 16),
+        new THREE.SphereGeometry(145, 24, 16),
         new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false })
       );
     }
@@ -159,10 +158,10 @@
 
     // Grosse lune BD encrée
     const moon = new THREE.Mesh(
-      new THREE.CircleGeometry(6.8, 32),
+      new THREE.CircleGeometry(7.0, 32),
       new THREE.MeshBasicMaterial({ color: 0xfef3c7, fog: false })
     );
-    moon.position.set(-24, 22, -52);
+    moon.position.set(-22, 22, -52);
     moon.lookAt(0, 0, 0);
     scene.add(moon);
 
@@ -170,8 +169,8 @@
       const c = document.createElement("canvas");
       c.width = 4; c.height = 1;
       const ctx = c.getContext("2d");
-      ctx.fillStyle = "#707070"; ctx.fillRect(0, 0, 1, 1);
-      ctx.fillStyle = "#c4c4c4"; ctx.fillRect(1, 0, 2, 1);
+      ctx.fillStyle = "#767676"; ctx.fillRect(0, 0, 1, 1);
+      ctx.fillStyle = "#c8c8c8"; ctx.fillRect(1, 0, 2, 1);
       ctx.fillStyle = "#ffffff"; ctx.fillRect(3, 0, 1, 1);
       const tex = new THREE.CanvasTexture(c);
       tex.minFilter = THREE.NearestFilter;
@@ -181,14 +180,14 @@
     const toonGradient = makeToonGradient();
     const outlineMat = new THREE.MeshBasicMaterial({ color: 0x090b10, side: THREE.BackSide });
 
-    function addOutline(mesh, scale = 1.09) {
+    function addOutline(mesh, scale = 1.1) {
       const out = new THREE.Mesh(mesh.geometry, outlineMat);
       out.scale.setScalar(scale);
       mesh.add(out);
     }
 
-    scene.add(new THREE.HemisphereLight(0xc7d7ff, 0x3b4859, 1.35));
-    const moonLight = new THREE.DirectionalLight(0xeef2ff, 1.5);
+    scene.add(new THREE.HemisphereLight(0xdbeafe, 0x3b4859, 1.4));
+    const moonLight = new THREE.DirectionalLight(0xffffff, 1.55);
     moonLight.position.set(-14, 24, -12);
     moonLight.castShadow = true;
     moonLight.shadow.mapSize.set(1024, 1024);
@@ -198,44 +197,35 @@
     lightningLight.position.set(0, 6, 0);
     scene.add(lightningLight);
 
-    // Texture BD papier + hachures pour le relief
+    // Sol BD à trame/hachures (style illustration)
     function makeComicGroundTex() {
       const c = document.createElement("canvas");
       c.width = 512; c.height = 512;
       const ctx = c.getContext("2d");
-      ctx.fillStyle = "#5b6d70";
+      ctx.fillStyle = "#697e87";
       ctx.fillRect(0, 0, 512, 512);
 
-      const img = ctx.getImageData(0, 0, 512, 512);
-      const d = img.data;
-      for (let i = 0; i < d.length; i += 4) {
-        const n = (Math.random() - 0.5) * 18;
-        d[i] = Math.max(0, Math.min(255, d[i] + n));
-        d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
-        d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n));
-      }
-      ctx.putImageData(img, 0, 0);
-
-      ctx.strokeStyle = "rgba(9, 11, 16, 0.16)";
-      ctx.lineWidth = 2;
-      for (let x = -512; x < 1024; x += 24) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x + 150, 512);
-        ctx.stroke();
+      // Petits points BD (halftone léger)
+      ctx.fillStyle = "rgba(9, 11, 16, 0.14)";
+      for (let y = 8; y < 512; y += 18) {
+        for (let x = 8; x < 512; x += 18) {
+          ctx.beginPath();
+          ctx.arc(x + ((y / 18) % 2) * 9, y, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
 
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(10, 10);
+      tex.repeat.set(11, 11);
       tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
       return tex;
     }
 
     function terrainHeight(x, z) {
       const d = Math.hypot(x, z);
-      const flatMask = THREE.MathUtils.smoothstep(d, 6.0, 11.2);
+      const flatMask = THREE.MathUtils.smoothstep(d, 6.2, 11.4);
       const waves =
         Math.sin(x * 0.18) * Math.cos(z * 0.18) * 2.8 +
         Math.sin(x * 0.09 + 1.1) * Math.sin(z * 0.1) * 3.8;
@@ -243,14 +233,14 @@
       return -1.45 + flatMask * (waves + hills);
     }
 
-    const landGeo = new THREE.PlaneGeometry(130, 130, 68, 68);
+    const landGeo = new THREE.PlaneGeometry(135, 135, 68, 68);
     landGeo.rotateX(-Math.PI / 2);
     const landPos = landGeo.attributes.position;
     const landColors = [];
-    const cMire = new THREE.Color(0x4b5d69);
-    const cMoss = new THREE.Color(0x5e786d);
-    const cHill = new THREE.Color(0x4c5a70);
-    const cPeak = new THREE.Color(0x6c7996);
+    const cMire = new THREE.Color(0x5a7082);
+    const cMoss = new THREE.Color(0x6c8c80);
+    const cHill = new THREE.Color(0x5d6e8a);
+    const cPeak = new THREE.Color(0x8394b5);
 
     for (let i = 0; i < landPos.count; i++) {
       const x = landPos.getX(i);
@@ -279,17 +269,17 @@
     terrain.receiveShadow = true;
     scene.add(terrain);
 
-    // Petit château gothique BD bien visible sur le côté/arrière-plan
+    // Château gothique BD bien graphique
     function makeGothicCastle(x, z) {
       const y = terrainHeight(x, z);
       const g = new THREE.Group();
-      const stoneMat = new THREE.MeshToonMaterial({ color: 0x94a3b8, gradientMap: toonGradient });
-      const roofMat = new THREE.MeshToonMaterial({ color: 0x6d28d9, gradientMap: toonGradient });
+      const stoneMat = new THREE.MeshToonMaterial({ color: 0xcbd5e1, gradientMap: toonGradient });
+      const roofMat = new THREE.MeshToonMaterial({ color: 0x1e1b4b, gradientMap: toonGradient });
       const winMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
 
       const keep = new THREE.Mesh(new THREE.BoxGeometry(5.2, 6.2, 4.2), stoneMat);
       keep.position.y = 2.9;
-      addOutline(keep, 1.07);
+      addOutline(keep, 1.09);
       g.add(keep);
 
       const towerOffsets = [[-2.9, -2.2], [2.9, -2.2], [-2.9, 2.2], [2.9, 2.2]];
@@ -297,15 +287,15 @@
         const th = tz < 0 ? 7.8 : 5.8;
         const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.45, th, 10), stoneMat);
         tower.position.set(tx, th / 2 - 0.1, tz);
-        addOutline(tower, 1.08);
+        addOutline(tower, 1.1);
         const roof = new THREE.Mesh(new THREE.ConeGeometry(1.6, 2.7, 10), roofMat);
         roof.position.set(tx, th + 1.15, tz);
-        addOutline(roof, 1.08);
+        addOutline(roof, 1.1);
         g.add(tower, roof);
       }
 
       for (const [wx, wy] of [[-1.1, 3.8], [1.1, 3.8], [0, 2.0]]) {
-        const win = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.95, 0.2), winMat);
+        const win = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.98, 0.22), winMat);
         win.position.set(wx, wy, 2.15);
         g.add(win);
       }
@@ -316,45 +306,45 @@
     }
     makeGothicCastle(-15.5, -17.5);
 
-    // Tombes & croix encrées autour de l'arène
+    // Tombes & croix BD à gros contour
     function makeTombstone(isCross = false, scale = 1) {
       const g = new THREE.Group();
-      const mat = new THREE.MeshToonMaterial({ color: 0xa5b1c2, gradientMap: toonGradient });
+      const mat = new THREE.MeshToonMaterial({ color: 0xe2e8f0, gradientMap: toonGradient });
 
       if (isCross) {
-        const v = new THREE.Mesh(new THREE.BoxGeometry(0.28 * scale, 1.55 * scale, 0.24 * scale), mat);
-        v.position.y = 0.72 * scale;
-        addOutline(v, 1.14);
-        const h = new THREE.Mesh(new THREE.BoxGeometry(0.88 * scale, 0.26 * scale, 0.24 * scale), mat);
-        h.position.y = 1.08 * scale;
-        addOutline(h, 1.14);
+        const v = new THREE.Mesh(new THREE.BoxGeometry(0.3 * scale, 1.6 * scale, 0.26 * scale), mat);
+        v.position.y = 0.74 * scale;
+        addOutline(v, 1.16);
+        const h = new THREE.Mesh(new THREE.BoxGeometry(0.92 * scale, 0.28 * scale, 0.26 * scale), mat);
+        h.position.y = 1.12 * scale;
+        addOutline(h, 1.16);
         g.add(v, h);
       } else {
-        const slab = new THREE.Mesh(new THREE.BoxGeometry(0.88 * scale, 1.2 * scale, 0.28 * scale), mat);
-        slab.position.y = 0.56 * scale;
-        addOutline(slab, 1.13);
-        const arch = new THREE.Mesh(new THREE.CylinderGeometry(0.44 * scale, 0.44 * scale, 0.28 * scale, 12), mat);
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(0.92 * scale, 1.24 * scale, 0.3 * scale), mat);
+        slab.position.y = 0.58 * scale;
+        addOutline(slab, 1.15);
+        const arch = new THREE.Mesh(new THREE.CylinderGeometry(0.46 * scale, 0.46 * scale, 0.3 * scale, 12), mat);
         arch.rotation.x = Math.PI / 2;
-        arch.position.y = 1.15 * scale;
-        addOutline(arch, 1.13);
+        arch.position.y = 1.18 * scale;
+        addOutline(arch, 1.15);
         g.add(slab, arch);
       }
       return g;
     }
 
-    // Arbres morts tordus BD
+    // Petits arbres BD tordus
     function makeDeadTree(scale = 1) {
       const g = new THREE.Group();
-      const bark = new THREE.MeshToonMaterial({ color: 0x6b564e, gradientMap: toonGradient });
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.15 * scale, 0.26 * scale, 2.5 * scale, 8), bark);
+      const bark = new THREE.MeshToonMaterial({ color: 0x334155, gradientMap: toonGradient });
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * scale, 0.28 * scale, 2.5 * scale, 8), bark);
       trunk.position.y = 1.15 * scale;
-      addOutline(trunk, 1.14);
+      addOutline(trunk, 1.16);
       g.add(trunk);
 
-      const b1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08 * scale, 0.12 * scale, 1.35 * scale, 7), bark);
+      const b1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08 * scale, 0.13 * scale, 1.35 * scale, 7), bark);
       b1.position.set(0.42 * scale, 1.95 * scale, 0);
       b1.rotation.z = -0.65;
-      addOutline(b1, 1.16);
+      addOutline(b1, 1.18);
 
       const b2 = b1.clone();
       b2.position.set(-0.38 * scale, 1.75 * scale, 0.1 * scale);
@@ -363,9 +353,9 @@
       return g;
     }
 
-    for (let i = 0; i < 40; i++) {
-      const angle = (i / 40) * Math.PI * 2 + (Math.random() - 0.5) * 0.2;
-      const dist = 8.2 + Math.random() * 16;
+    for (let i = 0; i < 42; i++) {
+      const angle = (i / 42) * Math.PI * 2 + (Math.random() - 0.5) * 0.2;
+      const dist = 8.0 + Math.random() * 16;
       const x = Math.cos(angle) * dist;
       const z = Math.sin(angle) * dist;
       if (Math.hypot(x + 15.5, z + 17.5) < 9.5) continue;
@@ -373,30 +363,30 @@
       const y = terrainHeight(x, z);
       if (y < -1.2 || y > 8.0) continue;
 
-      if (Math.random() < 0.72) {
-        const grave = makeTombstone(Math.random() < 0.45, 0.8 + Math.random() * 0.45);
+      if (Math.random() < 0.76) {
+        const grave = makeTombstone(Math.random() < 0.45, 0.85 + Math.random() * 0.45);
         grave.position.set(x, y - 0.15, z);
         grave.rotation.y = Math.random() * Math.PI;
-        grave.rotation.z = (Math.random() - 0.5) * 0.22;
+        grave.rotation.z = (Math.random() - 0.5) * 0.2;
         scene.add(grave);
       } else {
-        const tree = makeDeadTree(0.8 + Math.random() * 0.5);
+        const tree = makeDeadTree(0.8 + Math.random() * 0.45);
         tree.position.set(x, y - 0.18, z);
         tree.rotation.y = Math.random() * Math.PI;
         scene.add(tree);
       }
     }
 
-    // Nuages BD encrés qui dérivent
+    // Nuages BD encrés
     const clouds = [];
-    const cloudMat = new THREE.MeshToonMaterial({ color: 0x64748b, gradientMap: toonGradient, fog: false });
+    const cloudMat = new THREE.MeshToonMaterial({ color: 0xe2e8f0, gradientMap: toonGradient, fog: false });
     for (let i = 0; i < 8; i++) {
       const cg = new THREE.Group();
       for (let j = 0; j < 3; j++) {
         const puff = new THREE.Mesh(new THREE.SphereGeometry(1.15 + (j === 1 ? 0.45 : 0), 12, 10), cloudMat);
         puff.position.set((j - 1) * 1.15, j === 1 ? 0.32 : 0, 0);
         puff.scale.set(1.25, 0.65, 0.85);
-        addOutline(puff, 1.1);
+        addOutline(puff, 1.12);
         cg.add(puff);
       }
       const a = (i / 8) * Math.PI * 2;
@@ -502,79 +492,82 @@
       }
     }
 
-    // Joueur BD : Petite Mort dessin animé (cape bouffante + crâne expressif + faux)
-    function buildCartoonGrimReaper() {
+    // Joueur BD : Petite Mort style skate (cape noire + gros crâne + grands yeux noirs + faux)
+    function buildSkateGrimReaper() {
       const g = new THREE.Group();
       const boneMat = new THREE.MeshToonMaterial({ color: 0xf8fafc, gradientMap: toonGradient });
-      const capeMat = new THREE.MeshToonMaterial({ color: 0x4338ca, gradientMap: toonGradient });
+      const blackCapeMat = new THREE.MeshToonMaterial({ color: 0x111318, gradientMap: toonGradient });
       const goldMat = new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap: toonGradient });
-      const steelMat = new THREE.MeshToonMaterial({ color: 0xcbd5e1, gradientMap: toonGradient });
+      const steelMat = new THREE.MeshToonMaterial({ color: 0xe2e8f0, gradientMap: toonGradient });
       const eyeMat = new THREE.MeshBasicMaterial({ color: 0x090b10 });
-      const shineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
-      // Cape bouffante arrondie (fini l'effet pion)
-      const cape = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.68), capeMat);
-      cape.position.y = 0.05;
-      cape.scale.set(1.05, 1.15, 1.0);
+      // Cape noire bouffante
+      const cape = new THREE.Mesh(new THREE.SphereGeometry(0.41, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.68), blackCapeMat);
+      cape.position.y = 0.04;
+      cape.scale.set(1.06, 1.12, 1.0);
       cape.castShadow = true;
-      addOutline(cape, 1.12);
+      addOutline(cape, 1.14);
       g.add(cape);
 
-      // Col / capuche
-      const hood = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.09, 8, 16), capeMat);
-      hood.rotation.x = Math.PI / 2;
-      hood.position.y = 0.56;
+      // Capuche noire enveloppante sur l'arrière/côtés du crâne
+      const hood = new THREE.Mesh(new THREE.SphereGeometry(0.35, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), blackCapeMat);
+      hood.position.set(0, 0.78, -0.05);
+      hood.rotation.x = -0.35;
       addOutline(hood, 1.14);
       g.add(hood);
 
-      // Crâne cartoon bien rond
-      const skull = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 14), boneMat);
-      skull.position.y = 0.82;
+      // Gros crâne blanc chibi
+      const skull = new THREE.Mesh(new THREE.SphereGeometry(0.33, 16, 14), boneMat);
+      skull.position.set(0, 0.84, 0.04);
       skull.castShadow = true;
-      addOutline(skull, 1.12);
+      addOutline(skull, 1.13);
       g.add(skull);
 
-      // Couronne dorée
-      const crown = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.24, 5), goldMat);
-      crown.position.set(0, 1.18, 0);
-      crown.rotation.z = -0.12;
-      addOutline(crown, 1.15);
+      // Petite couronne dorée sur la capuche
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.2, 5), goldMat);
+      crown.position.set(0, 1.2, -0.03);
+      crown.rotation.z = -0.1;
+      addOutline(crown, 1.16);
       g.add(crown);
 
-      // Grands yeux cartoon + reflets
-      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 10), eyeMat);
-      eyeL.position.set(-0.11, 0.83, 0.27);
-      const eyeR = eyeL.clone(); eyeR.position.x = 0.11;
-      const shL = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), shineMat);
-      shL.position.set(-0.085, 0.86, 0.34);
-      const shR = shL.clone(); shR.position.x = 0.135;
-      g.add(eyeL, eyeR, shL, shR);
+      // Grands yeux noirs en amande (esprit skate BD)
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), eyeMat);
+      eyeL.position.set(-0.13, 0.84, 0.29);
+      eyeL.scale.set(0.95, 1.2, 0.55);
+      const eyeR = eyeL.clone(); eyeR.position.x = 0.13;
+      g.add(eyeL, eyeR);
 
-      // Petit sourire rigolo
-      const smile = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.06), eyeMat);
-      smile.position.set(0, 0.65, 0.29);
+      // Petit nez triangulaire
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.08, 3), eyeMat);
+      nose.rotation.x = Math.PI;
+      nose.position.set(0, 0.72, 0.35);
+      g.add(nose);
+
+      // Sourire squelettique
+      const smile = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, 0.06), eyeMat);
+      smile.position.set(0, 0.62, 0.32);
       g.add(smile);
 
-      // Bras
+      // Petits bras noirs
       const armGeo = new THREE.SphereGeometry(0.1, 10, 10);
-      const armL = new THREE.Mesh(armGeo, boneMat);
-      armL.position.set(-0.38, 0.45, 0.08);
-      addOutline(armL, 1.15);
-      const armR = new THREE.Mesh(armGeo, boneMat);
-      armR.position.set(0.38, 0.45, 0.08);
-      addOutline(armR, 1.15);
+      const armL = new THREE.Mesh(armGeo, blackCapeMat);
+      armL.position.set(-0.37, 0.44, 0.08);
+      addOutline(armL, 1.16);
+      const armR = new THREE.Mesh(armGeo, blackCapeMat);
+      armR.position.set(0.37, 0.44, 0.08);
+      addOutline(armR, 1.16);
 
-      // Petite faux BD sur le côté droit
+      // Petite faux / hache BD
       const scythe = new THREE.Group();
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.15, 8), goldMat);
-      shaft.position.y = 0.55;
-      addOutline(shaft, 1.2);
-      const blade = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.055, 8, 16, Math.PI * 0.9), steelMat);
-      blade.position.set(-0.24, 1.02, 0);
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.05, 8), goldMat);
+      shaft.position.y = 0.5;
+      addOutline(shaft, 1.22);
+      const blade = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.06, 8, 16, Math.PI * 0.85), steelMat);
+      blade.position.set(-0.22, 0.94, 0);
       blade.rotation.z = 0.35;
-      addOutline(blade, 1.18);
+      addOutline(blade, 1.2);
       scythe.add(shaft, blade);
-      scythe.position.set(0.45, 0.15, 0.02);
+      scythe.position.set(0.44, 0.14, 0.02);
       scythe.rotation.z = -0.18;
       g.add(scythe);
 
@@ -586,7 +579,7 @@
       return g;
     }
 
-    const guardian = buildCartoonGrimReaper();
+    const guardian = buildSkateGrimReaper();
     scene.add(guardian);
 
     // Géométrie de dé aux bords arrondis
@@ -779,14 +772,14 @@
           const p = Math.min((now - t0) / dur, 1);
           guardian.position.lerpVectors(pFrom, pTo, p);
           guardian.position.y = 0.49 + Math.sin(p * Math.PI) * 0.78;
-          guardian.userData.armL.position.y = 0.45 + Math.sin(p * Math.PI) * 0.28;
-          guardian.userData.armR.position.y = 0.45 + Math.sin(p * Math.PI) * 0.28;
-          guardian.userData.cape.scale.set(1.05 + Math.sin(p * Math.PI) * 0.14, 1.15, 1.0 + Math.sin(p * Math.PI) * 0.14);
+          guardian.userData.armL.position.y = 0.44 + Math.sin(p * Math.PI) * 0.28;
+          guardian.userData.armR.position.y = 0.44 + Math.sin(p * Math.PI) * 0.28;
+          guardian.userData.cape.scale.set(1.06 + Math.sin(p * Math.PI) * 0.14, 1.12, 1.0 + Math.sin(p * Math.PI) * 0.14);
           if (p < 1) requestAnimationFrame(frame);
           else {
-            guardian.userData.armL.position.y = 0.45;
-            guardian.userData.armR.position.y = 0.45;
-            guardian.userData.cape.scale.set(1.05, 1.15, 1.0);
+            guardian.userData.armL.position.y = 0.44;
+            guardian.userData.armR.position.y = 0.44;
+            guardian.userData.cape.scale.set(1.06, 1.12, 1.0);
             syncGuardian(dir); resolve();
           }
         }
@@ -1032,9 +1025,9 @@
       });
 
       if (!busy) {
-        guardian.scale.set(1 + Math.sin(now * 0.006) * 0.04, 1.15 - Math.sin(now * 0.006) * 0.04, 1);
+        guardian.scale.set(1 + Math.sin(now * 0.006) * 0.04, 1.12 - Math.sin(now * 0.006) * 0.04, 1);
       } else {
-        guardian.scale.set(1, 1.15, 1);
+        guardian.scale.set(1, 1.12, 1);
       }
 
       for (let i = bolts.length - 1; i >= 0; i--) {
