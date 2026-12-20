@@ -14,36 +14,38 @@
     }
     #hud {
       position: fixed; top: 10px; left: 10px; right: 10px; z-index: 10;
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+      display: flex; flex-direction: column; gap: 6px;
       pointer-events: none;
     }
+    .row {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px;
+    }
     .panel {
-      display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
-      background: linear-gradient(180deg, rgba(15, 23, 42, 0.9), rgba(7, 11, 23, 0.95));
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.92), rgba(7, 11, 23, 0.96));
       border: 1px solid rgba(56, 189, 248, 0.42);
-      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.55);
-      padding: 8px 13px; border-radius: 14px;
-      font-weight: 800; font-size: 0.84rem; letter-spacing: 0.02em;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      padding: 6px 11px; border-radius: 12px;
+      font-weight: 800; font-size: 0.78rem; letter-spacing: 0.02em;
     }
     .stat span { color: #38bdf8; font-variant-numeric: tabular-nums; }
-    .stat.step span { color: #facc15; font-size: 0.96rem; }
-    .stat.warn span { color: #fb7185; }
-    .actions { display: flex; flex-wrap: wrap; gap: 6px; pointer-events: auto; }
+    .stat.step span { color: #facc15; font-size: 0.9rem; }
+    .actions { display: flex; flex-wrap: wrap; gap: 5px; pointer-events: auto; }
     select, button {
       background: linear-gradient(180deg, #0ea5e9, #2563eb);
       color: #fff; border: 1px solid rgba(186, 230, 253, 0.4);
-      padding: 7px 12px; border-radius: 11px; font-weight: 800; font-size: 0.8rem;
+      padding: 6px 10px; border-radius: 10px; font-weight: 800; font-size: 0.76rem;
       cursor: pointer;
     }
     select, button.secondary {
-      background: rgba(15, 23, 42, 0.92);
+      background: rgba(15, 23, 42, 0.94);
       border-color: rgba(56, 189, 248, 0.35);
     }
     #targetBadge {
-      position: fixed; top: 64px; right: 12px; z-index: 10; pointer-events: none;
-      background: rgba(15, 23, 42, 0.88);
-      border: 1px solid rgba(250, 204, 21, 0.5);
-      border-radius: 12px; padding: 6px 12px; font-size: 0.8rem; font-weight: 800;
+      align-self: flex-end; pointer-events: none;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(250, 204, 21, 0.55);
+      border-radius: 10px; padding: 5px 10px; font-size: 0.74rem; font-weight: 800;
       color: #fde047;
     }
     #banner {
@@ -63,31 +65,33 @@
     #hint {
       position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
       z-index: 10; pointer-events: none;
-      background: rgba(7, 11, 23, 0.84); border: 1px solid rgba(56, 189, 248, 0.28);
+      background: rgba(7, 11, 23, 0.88); border: 1px solid rgba(56, 189, 248, 0.28);
       color: #bae6fd; padding: 7px 14px; border-radius: 999px;
-      font-size: 0.78rem; font-weight: 600; white-space: nowrap;
+      font-size: 0.74rem; font-weight: 600; white-space: nowrap;
     }
   </style>
 </head>
 <body>
   <div id="hud">
-    <div class="panel">
-      <div class="stat" id="modeLabel">LVL <span id="lvl">1</span></div>
-      <div class="stat step">STEP <span id="steps">2</span></div>
-      <div class="stat">SCORE <span id="score">0</span></div>
+    <div class="row">
+      <div class="panel">
+        <div class="stat" id="modeLabel">LVL <span id="lvl">1</span></div>
+        <div class="stat step">STEP <span id="steps">2</span></div>
+        <div class="stat">SCORE <span id="score">0</span></div>
+      </div>
+      <div class="actions">
+        <select id="modeSelect">
+          <option value="puzzle">Mode Puzzle</option>
+          <option value="trial">Mode Trial</option>
+        </select>
+        <button id="zoomOutBtn" class="secondary">−</button>
+        <button id="zoomInBtn" class="secondary">+</button>
+        <button id="soundBtn" class="secondary">🔊</button>
+        <button id="resetBtn">Reset</button>
+      </div>
     </div>
-    <div class="actions">
-      <select id="modeSelect">
-        <option value="puzzle">Mode Puzzle</option>
-        <option value="trial">Mode Trial</option>
-      </select>
-      <button id="zoomOutBtn" class="secondary">−</button>
-      <button id="zoomInBtn" class="secondary">+</button>
-      <button id="soundBtn" class="secondary">🔊</button>
-      <button id="resetBtn">Reset</button>
-    </div>
+    <div id="targetBadge">Règle : 1×1 · 2×2 · 3×3 · N×N</div>
   </div>
-  <div id="targetBadge">Cible : regrouper N dés de valeur N</div>
   <div id="banner">CLEAR!</div>
   <div id="hint">1 doigt : bouger/rouler · 2 doigts : tourner & zoomer</div>
 
@@ -99,7 +103,7 @@
     const OFFSET = ((SIZE - 1) * STEP_SIZE) / 2;
     const OPP = { 1: 6, 6: 1, 2: 5, 5: 2, 3: 4, 4: 3 };
 
-    // ---------- AUDIO (Web Audio API) ----------
+    // ---------- AUDIO ----------
     let audioCtx = null, soundOn = true;
     function ensureAudio() {
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -120,6 +124,7 @@
     }
     const sfxJump = () => playTone(290, 460, 0.08, "sine", 0.09);
     const sfxRoll = () => playTone(210, 120, 0.12, "square", 0.06);
+    const sfxSink = () => playTone(420, 140, 0.18, "triangle", 0.11);
     const sfxClear = (c = 1) => {
       playTone(360 + c * 80, 760 + c * 110, 0.24, "sawtooth", 0.1);
       playTone(540 + c * 60, 1080, 0.28, "triangle", 0.08);
@@ -132,17 +137,13 @@
     scene.fog = new THREE.FogExp2(0x090d1f, 0.028);
 
     const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 120);
-    const orbit = { yaw: 0.48, pitch: 0.72, dist: 12.2, minDist: 6.2, maxDist: 22.0 };
+    const orbit = { yaw: 0.48, pitch: 0.72, dist: 12.6, minDist: 6.2, maxDist: 22.0 };
     let shake = 0;
 
     function updateCamera() {
       const cp = Math.cos(orbit.pitch), sp = Math.sin(orbit.pitch);
       const cy = Math.cos(orbit.yaw), sy = Math.sin(orbit.yaw);
-      camera.position.set(
-        orbit.dist * cp * sy,
-        orbit.dist * sp,
-        orbit.dist * cp * cy
-      );
+      camera.position.set(orbit.dist * cp * sy, orbit.dist * sp, orbit.dist * cp * cy);
       if (shake > 0) {
         camera.position.x += (Math.random() - 0.5) * shake;
         camera.position.y += (Math.random() - 0.5) * shake;
@@ -172,7 +173,6 @@
     rimB.position.set(7, 4, 6);
     scene.add(rimB);
 
-    // Arène damier néon
     function makeArenaTex() {
       const c = document.createElement("canvas");
       c.width = 512; c.height = 512;
@@ -206,7 +206,6 @@
     border.position.y = -0.96;
     scene.add(border);
 
-    // Cristaux décoratifs autour de l'arène
     const crystals = [];
     const crMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 1.3 });
     for (const [cx, cz] of [
@@ -221,7 +220,7 @@
       crystals.push(m);
     }
 
-    // ---------- PERSONNAGE : GARDIEN NÉON ----------
+    // ---------- GARDIEN NÉON ----------
     function buildGuardian() {
       const g = new THREE.Group();
       const armor = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.45, roughness: 0.25 });
@@ -306,11 +305,11 @@
       shake = 0.22;
     }
 
-    // ---------- NIVEAUX PUZZLE (Fidèle à Devil Dice : STEP + cible) ----------
+    // ---------- NIVEAUX PUZZLE ----------
     const PUZZLE_LEVELS = [
       {
         steps: 2,
-        target: "2 × 2",
+        target: "Cible : 1×1 ou 2×2",
         start: [2, 2],
         dice: [
           { r: 2, c: 2, top: 2, south: 1 },
@@ -319,7 +318,7 @@
       },
       {
         steps: 3,
-        target: "3 × 3",
+        target: "Cible : 3×3",
         start: [2, 1],
         dice: [
           { r: 2, c: 1, top: 3, south: 2 },
@@ -329,7 +328,7 @@
       },
       {
         steps: 4,
-        target: "2 × 2 + 2 × 2",
+        target: "Cible : 2×2 + 2×2",
         start: [2, 2],
         dice: [
           { r: 2, c: 2, top: 2, east: 1 },
@@ -435,16 +434,16 @@
         stepsLeft = lvl.steps;
         pos = { r: lvl.start[0], c: lvl.start[1] };
         for (const d of lvl.dice) spawnDie(d.r, d.c, buildFaces(d.top, d.south, d.east));
-        targetBadge.textContent = `Cible : ${lvl.target}`;
+        targetBadge.textContent = lvl.target;
       } else {
         stepsLeft = 999;
         pos = { r: 2, c: 2 };
-        spawnDie(2, 2);
+        spawnDie(2, 2, buildFaces(2));
         for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
           if (r === 2 && c === 2) continue;
-          if (Math.random() < 0.36) spawnDie(r, c);
+          if (Math.random() < 0.34) spawnDie(r, c);
         }
-        targetBadge.textContent = "Trial : regrouper N dés de valeur N";
+        targetBadge.textContent = "Règle : 1×1 · 2×2 · 3×3 · N×N";
       }
       syncGuardian("down");
       updateHud();
@@ -494,6 +493,24 @@
       });
     }
 
+    function animateSink(diceToClear) {
+      return new Promise((resolve) => {
+        sfxSink();
+        const starts = diceToClear.map((d) => ({ d, y: d.mesh.position.y }));
+        const t0 = performance.now(), dur = 240;
+        function frame(now) {
+          const p = Math.min((now - t0) / dur, 1);
+          for (const { d, y } of starts) {
+            d.mesh.position.y = y - p * 1.15;
+            d.mesh.scale.setScalar(1 - p * 0.35);
+          }
+          if (p < 1) requestAnimationFrame(frame);
+          else resolve();
+        }
+        requestAnimationFrame(frame);
+      });
+    }
+
     async function checkMatches() {
       let clearedAny = false;
       let chain = 1;
@@ -504,7 +521,6 @@
           const d = board[r][c];
           if (!d || seen[r][c]) continue;
           const val = d.faces.top;
-          if (val === 1) continue;
           const q = [[r, c]], grp = [];
           seen[r][c] = true;
           while (q.length) {
@@ -516,6 +532,7 @@
               }
             }
           }
+          // Règle Devil Dice : 1 s'enfonce dès qu'il est posé/relié ; N (2..6) disparaît dès groupe >= N
           if (grp.length >= val) {
             score += val * grp.length * chain * 20;
             toClear.push(...grp);
@@ -524,195 +541,7 @@
         if (!toClear.length) break;
         clearedAny = true;
         sfxClear(chain);
+        await animateSink(toClear);
         for (const d of toClear) {
           spawnParticles(d.mesh.position, faceColors[d.faces.top]);
           scene.remove(d.mesh);
-          board[d.r][d.c] = null;
-        }
-        chain++;
-        updateHud();
-        await new Promise((r) => setTimeout(r, 180));
-      }
-
-      if (mode === "puzzle") {
-        const remaining = board.flat().filter(Boolean).length;
-        if (remaining === 0) {
-          showBanner("CLEAR!");
-          levelIdx = (levelIdx + 1) % PUZZLE_LEVELS.length;
-          setTimeout(loadGame, 1100);
-          return;
-        }
-        // Si le dé sous le personnage a disparu, on le replace sur un dé restant
-        if (!board[pos.r][pos.c]) {
-          const next = board.flat().find(Boolean);
-          if (next) { pos = { r: next.r, c: next.c }; syncGuardian(); }
-        }
-        if (stepsLeft <= 0) {
-          sfxAgain();
-          showBanner("AGAIN", true);
-          setTimeout(loadGame, 1000);
-        }
-      } else {
-        // Mode Trial : si le dé sous le perso disparaît ou manque de dés, on en rajoute
-        if (!board[pos.r][pos.c]) spawnDie(pos.r, pos.c);
-        if (clearedAny) {
-          let added = 0;
-          for (let tries = 0; tries < 20 && added < 2; tries++) {
-            const rr = Math.floor(Math.random() * SIZE), cc = Math.floor(Math.random() * SIZE);
-            if (!board[rr][cc]) { spawnDie(rr, cc); added++; }
-          }
-        }
-      }
-      updateHud();
-    }
-
-    async function move(dir) {
-      if (busy) return;
-      const delta = { up: [-1,0], down: [1,0], left: [0,-1], right: [0,1] }[dir];
-      const nr = pos.r + delta[0], nc = pos.c + delta[1];
-      if (nr < 0 || nr >= SIZE || nc < 0 || nc >= SIZE) return;
-
-      const currentDie = board[pos.r][pos.c];
-      const nextDie = board[nr][nc];
-      if (!currentDie) return;
-
-      busy = true;
-      if (nextDie) {
-        // Le personnage reste debout sur les dés : il saute sur le dé voisin
-        const fromR = pos.r, fromC = pos.c;
-        pos = { r: nr, c: nc };
-        await animateJump(fromR, fromC, nr, nc, dir);
-      } else {
-        // Case vide devant : il fait rouler son dé vers la case vide et reste dessus
-        if (mode === "puzzle" && stepsLeft <= 0) { busy = false; return; }
-        const fromR = pos.r, fromC = pos.c;
-        board[fromR][fromC] = null;
-        board[nr][nc] = currentDie;
-        currentDie.r = nr; currentDie.c = nc;
-        pos = { r: nr, c: nc };
-        if (mode === "puzzle") stepsLeft = Math.max(0, stepsLeft - 1);
-        updateHud();
-        await animateRollWithGuardian(currentDie, fromR, fromC, nr, nc, dir);
-        await checkMatches();
-      }
-      busy = false;
-    }
-
-    // ---------- CONTRÔLES : 1 DOIGT SWIPE · 2 DOIGTS ROTATION & ZOOM ----------
-    const pointers = new Map();
-    let swipeStart = null, lastTwoCenter = null, lastPinchDist = null;
-
-    function screenToGridDir(dx, dy) {
-      const cy = Math.cos(orbit.yaw), sy = Math.sin(orbit.yaw);
-      const wx = dx * cy + dy * sy;
-      const wz = -dx * sy + dy * cy;
-      return Math.abs(wx) > Math.abs(wz) ? (wx > 0 ? "right" : "left") : (wz > 0 ? "down" : "up");
-    }
-
-    renderer.domElement.addEventListener("pointerdown", (e) => {
-      ensureAudio();
-      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pointers.size === 1) {
-        swipeStart = { x: e.clientX, y: e.clientY };
-      } else if (pointers.size === 2) {
-        swipeStart = null;
-        const [a, b] = [...pointers.values()];
-        lastTwoCenter = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-        lastPinchDist = Math.hypot(a.x - b.x, a.y - b.y);
-      }
-    });
-
-    renderer.domElement.addEventListener("pointermove", (e) => {
-      if (!pointers.has(e.pointerId)) return;
-      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pointers.size === 2 && lastTwoCenter) {
-        const [a, b] = [...pointers.values()];
-        const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
-        const pd = Math.hypot(a.x - b.x, a.y - b.y);
-        orbit.yaw -= (cx - lastTwoCenter.x) * 0.011;
-        orbit.pitch = Math.max(0.32, Math.min(1.28, orbit.pitch + (cy - lastTwoCenter.y) * 0.008));
-        if (lastPinchDist) {
-          orbit.dist = Math.max(orbit.minDist, Math.min(orbit.maxDist, orbit.dist - (pd - lastPinchDist) * 0.032));
-        }
-        lastTwoCenter = { x: cx, y: cy };
-        lastPinchDist = pd;
-      }
-    });
-
-    function onPointerEnd(e) {
-      if (pointers.size === 1 && swipeStart) {
-        const dx = e.clientX - swipeStart.x, dy = e.clientY - swipeStart.y;
-        if (Math.hypot(dx, dy) > 22) move(screenToGridDir(dx, dy));
-      }
-      pointers.delete(e.pointerId);
-      if (pointers.size < 2) { lastTwoCenter = null; lastPinchDist = null; }
-      swipeStart = null;
-    }
-    renderer.domElement.addEventListener("pointerup", onPointerEnd);
-    renderer.domElement.addEventListener("pointercancel", onPointerEnd);
-
-    // Zoom molette souris (PC)
-    renderer.domElement.addEventListener("wheel", (e) => {
-      e.preventDefault();
-      orbit.dist = Math.max(orbit.minDist, Math.min(orbit.maxDist, orbit.dist + e.deltaY * 0.012));
-    }, { passive: false });
-
-    // Boutons Zoom / Mode / Reset / Son
-    document.getElementById("zoomInBtn").onclick = () => {
-      orbit.dist = Math.max(orbit.minDist, orbit.dist - 1.6);
-    };
-    document.getElementById("zoomOutBtn").onclick = () => {
-      orbit.dist = Math.min(orbit.maxDist, orbit.dist + 1.6);
-    };
-    document.getElementById("modeSelect").onchange = () => { levelIdx = 0; loadGame(); };
-    document.getElementById("resetBtn").onclick = loadGame;
-    document.getElementById("soundBtn").onclick = (e) => {
-      soundOn = !soundOn;
-      e.target.textContent = soundOn ? "🔊" : "🔇";
-    };
-
-    window.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowUp") move("up");
-      if (e.key === "ArrowDown") move("down");
-      if (e.key === "ArrowLeft") move("left");
-      if (e.key === "ArrowRight") move("right");
-      if (e.key === "q") orbit.yaw -= 0.18;
-      if (e.key === "e") orbit.yaw += 0.18;
-      if (e.key === "+") orbit.dist = Math.max(orbit.minDist, orbit.dist - 1.2);
-      if (e.key === "-") orbit.dist = Math.min(orbit.maxDist, orbit.dist + 1.2);
-    });
-
-    window.addEventListener("resize", () => {
-      camera.aspect = innerWidth / innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(innerWidth, innerHeight);
-    });
-
-    loadGame();
-    let prev = performance.now();
-    (function animate(now) {
-      requestAnimationFrame(animate);
-      const dt = Math.min((now - prev) / 1000, 0.05);
-      prev = now;
-
-      crystals.forEach((cr, i) => {
-        cr.rotation.y += dt * 1.3;
-        cr.position.y = 1.2 + Math.sin(now * 0.002 + i) * 0.25;
-      });
-
-      for (let i = particles.length - 1; i >= 0; i--) {
-        const p = particles[i];
-        p.life -= dt; p.vy -= 9.5 * dt;
-        p.mesh.position.x += p.vx * dt; p.mesh.position.y += p.vy * dt; p.mesh.position.z += p.vz * dt;
-        p.mesh.rotation.x += dt * 6;
-        p.mesh.scale.setScalar(Math.max(p.life * 1.7, 0.01));
-        if (p.life <= 0) { scene.remove(p.mesh); particles.splice(i, 1); }
-      }
-
-      if (shake > 0) shake = Math.max(0, shake - dt * 1.2);
-      updateCamera();
-      renderer.render(scene, camera);
-    })(performance.now());
-  </script>
-</body>
-</html>
