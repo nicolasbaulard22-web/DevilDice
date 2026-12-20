@@ -141,10 +141,10 @@
       <div class="stat">POP <span id="spawnBar">2.5s</span></div>
     </div>
     <div class="actions">
-      <button id="zoomOutBtn">−</button>
-      <button id="zoomInBtn">+</button>
-      <button id="soundBtn">🔊</button>
-      <button id="resetBtn" class="primary">Reset</button>
+      <button type="button" id="zoomOutBtn">−</button>
+      <button type="button" id="zoomInBtn">+</button>
+      <button type="button" id="soundBtn">🔊</button>
+      <button type="button" id="resetBtn" class="primary">Reset</button>
     </div>
   </div>
 
@@ -155,9 +155,9 @@
       <div class="home-best">MEILLEUR SCORE : <span id="bestScore">0</span></div>
       <div class="home-rules">
         Départ <b>2:30</b> · Combinaison = <b>+0.1s × dé</b><br />
-        Descente & espace libre · Pop <b>1–4s</b> un par un
+        Reste sur les dés qui descendent · Remontée rapide
       </div>
-      <button id="startBtn">STAR</button>
+      <button type="button" id="startBtn">STAR</button>
     </div>
   </div>
 
@@ -168,7 +168,7 @@
       <h2 id="gameOverTitle">TEMPS ÉCOULÉ</h2>
       <p>Score final : <span id="finalScore">0</span></p>
       <div class="best-line">Meilleur score : <span id="finalBest">0</span></div>
-      <button id="replayBtn" class="primary">Rejouer</button>
+      <button type="button" id="replayBtn" class="primary">Rejouer</button>
     </div>
   </div>
   <div id="hint">1 doigt : rouler/sauter · 2 doigts : tourner & zoomer</div>
@@ -183,18 +183,22 @@
     const START_TIME = 150;
     const SPAWN_MIN = 1.0;
     const SPAWN_MAX = 4.0;
-    const RISE_DURATION = 1.15;     // montée douce depuis le sol
-    const SINK_DURATION = 1.75;     // descente douce sur combinaison
+    const RESURFACE_DELAY = 0.25;
+    const RISE_DURATION = 0.85;
+    const SINK_DURATION = 1.6;
     const BEST_KEY = "echec_dice_best_score";
 
     let audioCtx = null, soundOn = true;
     function ensureAudio() {
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === "suspended") audioCtx.resume();
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+      } catch {}
     }
     function playTone(f1, f2, dur, type = "triangle", vol = 0.12) {
       if (!soundOn) return;
       ensureAudio();
+      if (!audioCtx) return;
       const now = audioCtx.currentTime;
       const o = audioCtx.createOscillator(), g = audioCtx.createGain();
       o.type = type;
@@ -349,23 +353,23 @@
 
     const particles = [], bolts = [], sinkingDice = [], risingDice = [];
 
-    function spawnBolt(pos) {
+    function spawnBolt(worldPt) {
       const pts = [];
       for (let i = 0; i <= 7; i++) {
         const t = i / 7;
-        pts.push(new THREE.Vector3(pos.x + (i === 0 || i === 7 ? 0 : (Math.random() - 0.5) * 0.55), 5.2 - t * 5.6, pos.z + (i === 0 || i === 7 ? 0 : (Math.random() - 0.5) * 0.55)));
+        pts.push(new THREE.Vector3(worldPt.x + (i === 0 || i === 7 ? 0 : (Math.random() - 0.5) * 0.55), 5.2 - t * 5.6, worldPt.z + (i === 0 || i === 7 ? 0 : (Math.random() - 0.5) * 0.55)));
       }
       const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xfef08a }));
       scene.add(line);
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.34, 24), new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.95 }));
-      ring.rotation.x = -Math.PI / 2; ring.position.set(pos.x, -0.46, pos.z); scene.add(ring);
+      ring.rotation.x = -Math.PI / 2; ring.position.set(worldPt.x, -0.46, worldPt.z); scene.add(ring);
       bolts.push({ line, ring, life: 0.34 });
     }
-    function spawnParticles(pos) {
+    function spawnParticles(worldPt) {
       const mat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
       for (let i = 0; i < 16; i++) {
         const m = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.17, 0.17), mat);
-        m.position.copy(pos);
+        m.position.copy(worldPt);
         const a = Math.random() * Math.PI * 2, sp = 2.2 + Math.random() * 3.0;
         scene.add(m); particles.push({ mesh: m, vx: Math.cos(a)*sp, vy: 2.8+Math.random()*2.8, vz: Math.sin(a)*sp, life: 0.62 });
       }
@@ -432,4 +436,404 @@
       updateScoreAndRecord(score);
       syncBestScoreUI();
       gameOverTitleEl.textContent = reasonTitle;
-      finalScoreEl.text
+      finalScoreEl.textContent = score;
+      newRecordBadgeEl.classList.toggle("show", beatRecordThisRun && score > 0);
+      gameOverEl.classList.add("show");
+    }
+
+    function formatTime(sec) {
+      const clamped = Math.max(0, sec);
+      const m = Math.floor(clamped / 60);
+      const rem = clamped % 60;
+      if (clamped < 10) return `${m}:${rem.toFixed(1).padStart(3, "0")}`;
+      const s = Math.floor(rem);
+      return `${m}:${s < 10 ? "0" : ""}${s}`;
+    }
+    function updateTimerUI() {
+      timerEl.textContent = formatTime(timeLeft);
+      timerEl.classList.toggle("low", started && timeLeft <= 15);
+      spawnBarEl.textContent = `${Math.max(0.1, spawnTimer).toFixed(1)}s`;
+    }
+
+    function showBanner(text) {
+      bannerEl.textContent = text;
+      bannerEl.classList.add("show");
+      setTimeout(() => bannerEl.classList.remove("show"), 1050);
+    }
+    function worldPos(r, c, y = 0) { return new THREE.Vector3(c * STEP_SIZE - OFFSET, y, r * STEP_SIZE - OFFSET); }
+    function buildFaces(top = 1) {
+      const bottom = OPP[top], rem = [1, 2, 3, 4, 5, 6].filter((v) => v !== top && v !== bottom);
+      return { top, bottom, south: rem[0], north: OPP[rem[0]], east: rem[2], west: OPP[rem[2]] };
+    }
+    function rotateFaces(f, dir) {
+      const t = { ...f };
+      if (dir === "up") { f.top = t.south; f.south = t.bottom; f.bottom = t.north; f.north = t.top; }
+      if (dir === "down") { f.top = t.north; f.north = t.bottom; f.bottom = t.south; f.south = t.top; }
+      if (dir === "right") { f.top = t.west; f.west = t.bottom; f.bottom = t.east; f.east = t.top; }
+      if (dir === "left") { f.top = t.east; f.east = t.bottom; f.bottom = t.west; f.west = t.top; }
+    }
+    function applyDieMats(die) {
+      const f = die.faces;
+      die.mesh.material = [getDieMat(f.east), getDieMat(f.west), getDieMat(f.top), getDieMat(f.bottom), getDieMat(f.south), getDieMat(f.north)];
+    }
+    function spawnDie(r, c, faces, riseFromGround = false) {
+      const mesh = new THREE.Mesh(dieGeo, []);
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      const targetPos = worldPos(r, c, riseFromGround ? -1.55 : 0);
+      mesh.position.copy(targetPos);
+      addOutline(mesh, 1.045); scene.add(mesh);
+      const die = { r, c, faces: faces || buildFaces(1 + Math.floor(Math.random() * 6)), mesh, sinking: false };
+      applyDieMats(die); board[r][c] = die;
+      if (riseFromGround) {
+        risingDice.push({ die, mesh, r, c, startY: -1.55, targetY: 0, age: 0, dur: RISE_DURATION, followMarker: false });
+      }
+      return die;
+    }
+    function getFreeCells() {
+      const free = [];
+      for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) if (!board[r][c]) free.push([r, c]);
+      return free;
+    }
+    function spawnRandomDie() {
+      if (!started || gameOver) return;
+      const free = getFreeCells();
+      if (free.length === 0) return;
+      const [r, c] = free[Math.floor(Math.random() * free.length)];
+      sfxSpawn();
+      spawnDie(r, c, null, true);
+    }
+    function clearBoard() {
+      for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) if (board[r]?.[c]) scene.remove(board[r][c].mesh);
+      board = Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
+      for (const s of sinkingDice) scene.remove(s.mesh);
+      sinkingDice.length = 0;
+      risingDice.length = 0;
+    }
+    function syncMarker(yOffset = 0) {
+      const p = worldPos(pos.r, pos.c, onFloor ? -0.62 : 0);
+      activeMarker.position.set(p.x, 0.56 + yOffset, p.z);
+    }
+    function loadTrial() {
+      clearBoard();
+      busy = false;
+      gameOver = false;
+      beatRecordThisRun = false;
+      onFloor = false;
+      comboChain = 0;
+      score = 0;
+      scoreEl.textContent = score;
+      newRecordBadgeEl.classList.remove("show");
+      timeLeft = START_TIME;
+      spawnTimer = nextSpawnDelay();
+      updateTimerUI();
+      gameOverEl.classList.remove("show");
+      pos = { r: 2, c: 2 };
+      spawnDie(2, 2, buildFaces(2), false);
+      for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
+        if (r === 2 && c === 2) continue;
+        if (Math.random() < 0.34) spawnDie(r, c, null, false);
+      }
+      syncMarker();
+    }
+    function startGame() {
+      ensureAudio();
+      sfxStart();
+      started = true;
+      homeScreenEl.classList.add("hidden");
+      loadTrial();
+    }
+
+    function animateJump(fromR, fromC, fromFloor, toR, toC, toFloor) {
+      return new Promise((resolve) => {
+        sfxJump();
+        const pFrom = worldPos(fromR, fromC, fromFloor ? -0.62 : 0);
+        const pTo = worldPos(toR, toC, toFloor ? -0.62 : 0);
+        const t0 = performance.now(), dur = 155;
+        function frame(now) {
+          const p = Math.min((now - t0) / dur, 1);
+          const cur = new THREE.Vector3().lerpVectors(pFrom, pTo, p);
+          activeMarker.position.set(cur.x, 0.56 + cur.y + Math.sin(p * Math.PI) * 0.72, cur.z);
+          if (p < 1) requestAnimationFrame(frame); else { syncMarker(); resolve(); }
+        }
+        requestAnimationFrame(frame);
+      });
+    }
+
+    function animateRollWithMarker(die, fromR, fromC, toR, toC, dir) {
+      return new Promise((resolve) => {
+        sfxRoll();
+        const axis = (dir === "up" || dir === "down") ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
+        const sign = (dir === "up" || dir === "left") ? -1 : 1;
+        const pFrom = worldPos(fromR, fromC, 0), pTo = worldPos(toR, toC, 0), t0 = performance.now(), dur = 190;
+        function frame(now) {
+          const p = Math.min((now - t0) / dur, 1);
+          die.mesh.position.lerpVectors(pFrom, pTo, p);
+          die.mesh.position.y = Math.sin(p * Math.PI) * 0.25;
+          die.mesh.rotation.set(0, 0, 0); die.mesh.rotateOnWorldAxis(axis, p * Math.PI * 0.5 * sign);
+          activeMarker.position.set(die.mesh.position.x, die.mesh.position.y + 0.56, die.mesh.position.z);
+          if (p < 1) requestAnimationFrame(frame);
+          else { die.mesh.position.copy(pTo); die.mesh.rotation.set(0, 0, 0); rotateFaces(die.faces, dir); applyDieMats(die); syncMarker(); resolve(); }
+        }
+        requestAnimationFrame(frame);
+      });
+    }
+
+    function startSlowSinkWithLightning(diceToClear, chain) {
+      sfxSink();
+      sfxThunder(chain);
+      lightningLight.intensity = 7.5;
+      for (const d of diceToClear) {
+        if (d.sinking) continue;
+        d.sinking = true;
+        const isActive = (!onFloor && d.r === pos.r && d.c === pos.c);
+        spawnBolt(d.mesh.position);
+        sinkingDice.push({
+          die: d,
+          mesh: d.mesh,
+          r: d.r,
+          c: d.c,
+          startY: d.mesh.position.y,
+          age: 0,
+          dur: SINK_DURATION,
+          waitTimer: RESURFACE_DELAY,
+          phase: "sinking",
+          spawnedParticles: false,
+          followMarker: isActive
+        });
+      }
+    }
+
+    async function checkMatches() {
+      let timeBonus = 0;
+      const seen = Array.from({ length: SIZE }, () => Array(SIZE).fill(false));
+      const toClear = [];
+
+      for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
+        const d = board[r][c]; if (!d || d.sinking || seen[r][c]) continue;
+        const val = d.faces.top, q = [[r, c]], grp = []; seen[r][c] = true;
+        while (q.length) {
+          const [rr, cc] = q.pop(); grp.push(board[rr][cc]);
+          for (const [dr, dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+            const nr = rr + dr, nc = cc + dc;
+            if (nr>=0 && nr<SIZE && nc>=0 && nc<SIZE && !seen[nr][nc] && board[nr][nc] && !board[nr][nc].sinking && board[nr][nc].faces.top === val) {
+              seen[nr][nc] = true; q.push([nr, nc]);
+            }
+          }
+        }
+        const needed = val === 1 ? 2 : val;
+        if (grp.length >= needed) {
+          comboChain = sinkingDice.length > 0 ? comboChain + 1 : 1;
+          score += val * grp.length * comboChain * 20;
+          timeBonus += val * 0.1;
+          toClear.push(...grp);
+        }
+      }
+
+      if (!toClear.length) return;
+      startSlowSinkWithLightning(toClear, comboChain);
+
+      if (timeBonus > 0) {
+        timeLeft += timeBonus;
+        updateTimerUI();
+        const bonusTxt = `+${timeBonus.toFixed(1)}s`;
+        showBanner(comboChain > 1 ? `COMBO x${comboChain}  ${bonusTxt}` : bonusTxt);
+      }
+
+      updateScoreAndRecord(score);
+    }
+
+    async function move(dir) {
+      if (!started || busy || gameOver) return;
+      const delta = { up: [-1,0], down: [1,0], left: [0,-1], right: [0,1] }[dir];
+      const nr = pos.r + delta[0], nc = pos.c + delta[1];
+      if (nr < 0 || nr >= SIZE || nc < 0 || nc >= SIZE) return;
+
+      const fromR = pos.r, fromC = pos.c, fromFloor = onFloor;
+      const currentDie = onFloor ? null : board[fromR][fromC];
+      const nextDie = board[nr][nc];
+
+      busy = true;
+
+      if (onFloor) {
+        pos = { r: nr, c: nc };
+        onFloor = !nextDie;
+        await animateJump(fromR, fromC, fromFloor, nr, nc, onFloor);
+        if (nextDie && !nextDie.sinking) await checkMatches();
+      } else if (nextDie) {
+        pos = { r: nr, c: nc };
+        onFloor = false;
+        await animateJump(fromR, fromC, false, nr, nc, false);
+        if (!nextDie.sinking) await checkMatches();
+      } else if (currentDie && !currentDie.sinking) {
+        board[fromR][fromC] = null;
+        board[nr][nc] = currentDie;
+        currentDie.r = nr;
+        currentDie.c = nc;
+        pos = { r: nr, c: nc };
+        onFloor = false;
+        await animateRollWithMarker(currentDie, fromR, fromC, nr, nc, dir);
+        await checkMatches();
+      } else {
+        pos = { r: nr, c: nc };
+        onFloor = true;
+        await animateJump(fromR, fromC, false, nr, nc, true);
+      }
+
+      busy = false;
+    }
+
+    const pointers = new Map();
+    let swipeStart = null, lastTwoCenter = null, lastPinchDist = null;
+    function screenToGridDir(dx, dy) {
+      const cy = Math.cos(orbit.yaw), sy = Math.sin(orbit.yaw);
+      const wx = dx * cy + dy * sy, wz = -dx * sy + dy * cy;
+      return Math.abs(wx) > Math.abs(wz) ? (wx > 0 ? "right" : "left") : (wz > 0 ? "down" : "up");
+    }
+    renderer.domElement.addEventListener("pointerdown", (e) => {
+      ensureAudio(); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 1) swipeStart = { x: e.clientX, y: e.clientY };
+      else if (pointers.size === 2) {
+        swipeStart = null; const [a, b] = [...pointers.values()];
+        lastTwoCenter = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; lastPinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+      }
+    });
+    renderer.domElement.addEventListener("pointermove", (e) => {
+      if (!pointers.has(e.pointerId)) return; pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 2 && lastTwoCenter) {
+        const [a, b] = [...pointers.values()], cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2, pd = Math.hypot(a.x - b.x, a.y - b.y);
+        orbit.yaw -= (cx - lastTwoCenter.x) * 0.011;
+        orbit.pitch = Math.max(0.28, Math.min(1.28, orbit.pitch + (cy - lastTwoCenter.y) * 0.008));
+        if (lastPinchDist) orbit.dist = Math.max(orbit.minDist, Math.min(orbit.maxDist, orbit.dist - (pd - lastPinchDist) * 0.032));
+        lastTwoCenter = { x: cx, y: cy }; lastPinchDist = pd;
+      }
+    });
+    function onPointerEnd(e) {
+      if (pointers.size === 1 && swipeStart) { const dx = e.clientX - swipeStart.x, dy = e.clientY - swipeStart.y; if (Math.hypot(dx, dy) > 22) move(screenToGridDir(dx, dy)); }
+      pointers.delete(e.pointerId); if (pointers.size < 2) { lastTwoCenter = null; lastPinchDist = null; } swipeStart = null;
+    }
+    renderer.domElement.addEventListener("pointerup", onPointerEnd); renderer.domElement.addEventListener("pointercancel", onPointerEnd);
+    renderer.domElement.addEventListener("wheel", (e) => { e.preventDefault(); orbit.dist = Math.max(orbit.minDist, Math.min(orbit.maxDist, orbit.dist + e.deltaY * 0.012)); }, { passive: false });
+
+    document.getElementById("zoomInBtn").addEventListener("click", () => { orbit.dist = Math.max(orbit.minDist, orbit.dist - 1.8); });
+    document.getElementById("zoomOutBtn").addEventListener("click", () => { orbit.dist = Math.min(orbit.maxDist, orbit.dist + 1.8); });
+    document.getElementById("startBtn").addEventListener("click", startGame);
+    document.getElementById("resetBtn").addEventListener("click", loadTrial);
+    document.getElementById("replayBtn").addEventListener("click", loadTrial);
+    document.getElementById("soundBtn").addEventListener("click", (e) => { soundOn = !soundOn; e.target.textContent = soundOn ? "🔊" : "🔇"; });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowUp") move("up"); if (e.key === "ArrowDown") move("down"); if (e.key === "ArrowLeft") move("left"); if (e.key === "ArrowRight") move("right");
+      if (e.key === "q") orbit.yaw -= 0.18; if (e.key === "e") orbit.yaw += 0.18;
+      if (e.key === "+") orbit.dist = Math.max(orbit.minDist, orbit.dist - 1.2); if (e.key === "-") orbit.dist = Math.min(orbit.maxDist, orbit.dist + 1.2);
+    });
+    window.addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+    bestScore = readBestScore();
+    syncBestScoreUI();
+    loadTrial();
+    let prev = performance.now();
+    (function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - prev) / 1000, 0.05); prev = now;
+
+      if (!started) {
+        orbit.yaw += dt * 0.16;
+      } else if (!gameOver) {
+        timeLeft -= dt;
+        if (timeLeft <= 0) {
+          timeLeft = 0;
+          endGame("TEMPS ÉCOULÉ");
+        }
+        spawnTimer -= dt;
+        if (spawnTimer <= 0 && !gameOver) {
+          spawnTimer = nextSpawnDelay();
+          spawnRandomDie();
+        }
+        updateTimerUI();
+      }
+
+      if (lightningLight.intensity > 0) {
+        lightningLight.intensity = Math.max(0, lightningLight.intensity - dt * 24);
+      }
+
+      for (let i = risingDice.length - 1; i >= 0; i--) {
+        const rItem = risingDice[i];
+        rItem.age += dt;
+        const p = Math.min(rItem.age / rItem.dur, 1);
+        const easeOut = 1 - Math.pow(1 - p, 2.2);
+        rItem.mesh.position.y = rItem.startY + (rItem.targetY - rItem.startY) * easeOut;
+        if (rItem.followMarker && !onFloor && pos.r === rItem.r && pos.c === rItem.c) {
+          activeMarker.position.set(rItem.mesh.position.x, rItem.mesh.position.y + 0.56, rItem.mesh.position.z);
+        }
+        if (p >= 1) {
+          rItem.mesh.position.y = rItem.targetY;
+          if (rItem.die) rItem.die.sinking = false;
+          if (rItem.followMarker && !onFloor && pos.r === rItem.r && pos.c === rItem.c) syncMarker();
+          risingDice.splice(i, 1);
+        }
+      }
+
+      for (let i = sinkingDice.length - 1; i >= 0; i--) {
+        const s = sinkingDice[i];
+        if (s.phase === "sinking") {
+          s.age += dt;
+          const p = Math.min(s.age / s.dur, 1);
+          const easeIn = p * p;
+          s.mesh.position.y = s.startY - easeIn * 1.55;
+          if (s.followMarker && !onFloor && pos.r === s.r && pos.c === s.c) {
+            activeMarker.position.set(s.mesh.position.x, s.mesh.position.y + 0.56, s.mesh.position.z);
+          }
+          if (p >= 0.92 && !s.spawnedParticles) {
+            s.spawnedParticles = true;
+            spawnParticles(s.mesh.position);
+          }
+          if (p >= 1) {
+            s.phase = "waiting";
+            s.mesh.position.y = -1.55;
+          }
+        } else {
+          s.waitTimer -= dt;
+          if (s.waitTimer <= 0) {
+            s.die.faces = buildFaces(1 + Math.floor(Math.random() * 6));
+            applyDieMats(s.die);
+            sfxSpawn();
+            risingDice.push({
+              die: s.die,
+              mesh: s.mesh,
+              r: s.r,
+              c: s.c,
+              startY: -1.55,
+              targetY: 0,
+              age: 0,
+              dur: RISE_DURATION,
+              followMarker: s.followMarker
+            });
+            sinkingDice.splice(i, 1);
+            if (sinkingDice.length === 0) comboChain = 0;
+          }
+        }
+      }
+
+      const pulse = 0.5 + 0.5 * Math.sin(now * 0.008);
+      dotMat.opacity = 0.45 + pulse * 0.55;
+      dotMesh.scale.setScalar(0.85 + pulse * 0.35);
+      haloMesh.scale.setScalar(0.9 + pulse * 0.65);
+      haloMat.opacity = 0.18 + (1 - pulse) * 0.45;
+
+      for (let i = bolts.length - 1; i >= 0; i--) {
+        const b = bolts[i]; b.life -= dt; const t = 1 - Math.max(0, b.life / 0.34);
+        b.ring.scale.setScalar(1 + t * 2.8); b.ring.material.opacity = Math.max(0, (1 - t) * 0.9);
+        if (b.life <= 0) { scene.remove(b.line); b.line.geometry.dispose(); b.line.material.dispose(); scene.remove(b.ring); b.ring.geometry.dispose(); b.ring.material.dispose(); bolts.splice(i, 1); }
+      }
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i]; p.life -= dt; p.vy -= 9.5 * dt;
+        p.mesh.position.x += p.vx * dt; p.mesh.position.y += p.vy * dt; p.mesh.position.z += p.vz * dt;
+        p.mesh.rotation.x += dt * 6; p.mesh.scale.setScalar(Math.max(p.life * 1.7, 0.01));
+        if (p.life <= 0) { scene.remove(p.mesh); particles.splice(i, 1); }
+      }
+      if (shake > 0) shake = Math.max(0, shake - dt * 1.2);
+      updateCamera(); renderer.render(scene, camera);
+    })(performance.now());
+  </script>
+</body>
+</html>
