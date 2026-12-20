@@ -308,10 +308,12 @@
     }
 
     function formatTime(sec) {
-      const s = Math.max(0, Math.ceil(sec));
-      const m = Math.floor(s / 60);
-      const rem = s % 60;
-      return `${m}:${rem < 10 ? "0" : ""}${rem}`;
+      const clamped = Math.max(0, sec);
+      const m = Math.floor(clamped / 60);
+      const rem = clamped % 60;
+      if (clamped < 10) return `${m}:${rem.toFixed(1).padStart(3, "0")}`;
+      const s = Math.floor(rem);
+      return `${m}:${s < 10 ? "0" : ""}${s}`;
     }
     function updateTimerUI() {
       timerEl.textContent = formatTime(timeLeft);
@@ -468,7 +470,7 @@
             const removable = grp.filter((die) => !(die.r === pos.r && die.c === pos.c));
             if (removable.length > 0) {
               score += val * removable.length * chain * 20;
-              timeBonus += val * 10;
+              timeBonus += val * 0.1; // 1 = +0.1s, 2 = +0.2s, 3 = +0.3s...
               toClear.push(...removable);
             }
           }
@@ -478,7 +480,8 @@
         if (timeBonus > 0) {
           timeLeft += timeBonus;
           updateTimerUI();
-          showBanner(chain > 1 ? `CHAÎNE x${chain}  +${timeBonus}s` : `+${timeBonus}s`);
+          const bonusTxt = `+${timeBonus.toFixed(1)}s`;
+          showBanner(chain > 1 ? `CHAÎNE x${chain}  ${bonusTxt}` : bonusTxt);
         }
         await animateSinkWithLightning(toClear, chain);
         for (const d of toClear) { spawnParticles(d.mesh.position); scene.remove(d.mesh); if (board[d.r]?.[d.c] === d) board[d.r][d.c] = null; }
