@@ -716,3 +716,9 @@
       }
 
       if (shake > 0) shake = Math.max(0, shake - dt * 1.2);
+      updateCamera();
+      renderer.render(scene, camera);
+    })(performance.now());
+  </script>
+</body>
+</html>
