@@ -19,7 +19,7 @@
     }
     .panel {
       display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
-      background: rgba(15, 20, 30, 0.9);
+      background: rgba(15, 20, 30, 0.92);
       border: 2.5px solid #090b10;
       box-shadow: 0 4px 0 #090b10;
       padding: 7px 12px; border-radius: 12px;
@@ -53,7 +53,7 @@
     #hint {
       position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
       z-index: 10; pointer-events: none;
-      background: rgba(15, 20, 30, 0.9); border: 2px solid #090b10;
+      background: rgba(15, 20, 30, 0.92); border: 2px solid #090b10;
       color: #f1f5f9; padding: 7px 14px; border-radius: 999px;
       font-size: 0.74rem; font-weight: 700; white-space: nowrap;
     }
@@ -110,11 +110,10 @@
     };
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x8bd0f5, 0.009);
+    scene.fog = new THREE.FogExp2(0x7aa9c9, 0.011);
 
-    const camera = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, 0.1, 240);
-    // Angle un peu plus bas pour voir l'horizon, les reliefs et les sapins
-    const orbit = { yaw: 0.48, pitch: 0.56, dist: 12.8, minDist: 6.2, maxDist: 24.0 };
+    const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 240);
+    const orbit = { yaw: 0.48, pitch: 0.58, dist: 12.8, minDist: 6.2, maxDist: 24.0 };
     let shake = 0;
 
     function updateCamera() {
@@ -125,7 +124,7 @@
         camera.position.x += (Math.random() - 0.5) * shake;
         camera.position.y += (Math.random() - 0.5) * shake;
       }
-      camera.lookAt(0, 0.15, 0);
+      camera.lookAt(0, 0.1, 0);
     }
     updateCamera();
 
@@ -136,22 +135,22 @@
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.body.appendChild(renderer.domElement);
 
-    // Dôme de ciel dégradé style BD
+    // Dôme de ciel BD doux
     function makeSkyDome() {
       const c = document.createElement("canvas");
       c.width = 4; c.height = 256;
       const ctx = c.getContext("2d");
       const grad = ctx.createLinearGradient(0, 0, 0, 256);
-      grad.addColorStop(0.0, "#1d4ed8");
-      grad.addColorStop(0.4, "#38bdf8");
-      grad.addColorStop(0.72, "#bae6fd");
-      grad.addColorStop(1.0, "#fef3c7");
+      grad.addColorStop(0.0, "#243b6b");
+      grad.addColorStop(0.45, "#4a78a8");
+      grad.addColorStop(0.76, "#8cb7d4");
+      grad.addColorStop(1.0, "#dbe7dc");
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 4, 256);
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
       return new THREE.Mesh(
-        new THREE.SphereGeometry(120, 24, 16),
+        new THREE.SphereGeometry(130, 24, 16),
         new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false })
       );
     }
@@ -161,8 +160,8 @@
       const c = document.createElement("canvas");
       c.width = 4; c.height = 1;
       const ctx = c.getContext("2d");
-      ctx.fillStyle = "#666666"; ctx.fillRect(0, 0, 1, 1);
-      ctx.fillStyle = "#cccccc"; ctx.fillRect(1, 0, 2, 1);
+      ctx.fillStyle = "#6e6e6e"; ctx.fillRect(0, 0, 1, 1);
+      ctx.fillStyle = "#c8c8c8"; ctx.fillRect(1, 0, 2, 1);
       ctx.fillStyle = "#ffffff"; ctx.fillRect(3, 0, 1, 1);
       const tex = new THREE.CanvasTexture(c);
       tex.minFilter = THREE.NearestFilter;
@@ -178,8 +177,8 @@
       mesh.add(out);
     }
 
-    scene.add(new THREE.HemisphereLight(0xf8fafc, 0x3b6e52, 1.15));
-    const dirLight = new THREE.DirectionalLight(0xfff7ed, 1.45);
+    scene.add(new THREE.HemisphereLight(0xf1f5f9, 0x3b5948, 1.2));
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
     dirLight.position.set(14, 22, 10);
     dirLight.castShadow = true;
     dirLight.shadow.mapSize.set(1024, 1024);
@@ -189,165 +188,191 @@
     lightningLight.position.set(0, 6, 0);
     scene.add(lightningLight);
 
-    // Paysage 3D low-poly à facettes franches (reliefs bien visibles autour du plateau)
+    // Texture BD papier + hachures fines pour le paysage
+    function makeComicLandscapeTex() {
+      const c = document.createElement("canvas");
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#6ea36f";
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Grain papier
+      const img = ctx.getImageData(0, 0, 512, 512);
+      const d = img.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const n = (Math.random() - 0.5) * 18;
+        d[i] = Math.max(0, Math.min(255, d[i] + n));
+        d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
+        d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n));
+      }
+      ctx.putImageData(img, 0, 0);
+
+      // Hachures BD discrètes
+      ctx.strokeStyle = "rgba(9, 11, 16, 0.13)";
+      ctx.lineWidth = 2;
+      for (let x = -512; x < 1024; x += 22) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x + 160, 512);
+        ctx.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(9, 9);
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      return tex;
+    }
+
     function terrainHeight(x, z) {
       const d = Math.hypot(x, z);
-      const flatMask = THREE.MathUtils.smoothstep(d, 5.4, 9.8);
+      const flatMask = THREE.MathUtils.smoothstep(d, 6.2, 12.5);
       const waves =
-        Math.sin(x * 0.22) * Math.cos(z * 0.22) * 3.4 +
-        Math.sin(x * 0.11 + 1.1) * Math.sin(z * 0.12) * 4.8 +
-        Math.cos(d * 0.2) * 2.0;
-      const mountainRing = THREE.MathUtils.smoothstep(d, 10.5, 36) * 13.5;
-      return -1.5 + flatMask * (waves + mountainRing);
+        Math.sin(x * 0.15) * Math.cos(z * 0.15) * 2.5 +
+        Math.sin(x * 0.08 + 1.2) * Math.sin(z * 0.09) * 3.6;
+      const mountainRing = THREE.MathUtils.smoothstep(d, 15, 44) * 10.5;
+      return -1.45 + flatMask * (waves + mountainRing);
     }
 
-    let landGeo = new THREE.PlaneGeometry(110, 110, 44, 44);
+    // Terrain lissé (style BD unifié, sans facettes triangulaires agressives)
+    const landGeo = new THREE.PlaneGeometry(120, 120, 64, 64);
     landGeo.rotateX(-Math.PI / 2);
-    const basePos = landGeo.attributes.position;
-    for (let i = 0; i < basePos.count; i++) {
-      const x = basePos.getX(i);
-      const z = basePos.getZ(i);
-      basePos.setY(i, terrainHeight(x, z));
-    }
+    const landPos = landGeo.attributes.position;
+    const landColors = [];
+    const cSand  = new THREE.Color(0xc9be97);
+    const cGrass = new THREE.Color(0x6ea36f);
+    const cHill  = new THREE.Color(0x4e7d63);
+    const cRock  = new THREE.Color(0x6b7c8c);
+    const cSnow  = new THREE.Color(0xdbe4ea);
 
-    // Conversion en non-indexé pour un vrai rendu facetté low-poly
-    landGeo = landGeo.toNonIndexed();
-    const posAttr = landGeo.attributes.position;
-    const colors = [];
-    const cWater = new THREE.Color(0x0ea5e9);
-    const cSand  = new THREE.Color(0xfde68a);
-    const cGrass = new THREE.Color(0x4ade80);
-    const cHill  = new THREE.Color(0x16a34a);
-    const cRock  = new THREE.Color(0x64748b);
-    const cSnow  = new THREE.Color(0xf8fafc);
+    for (let i = 0; i < landPos.count; i++) {
+      const x = landPos.getX(i);
+      const z = landPos.getZ(i);
+      const y = terrainHeight(x, z);
+      landPos.setY(i, y);
 
-    for (let i = 0; i < posAttr.count; i += 3) {
-      const avgY = (posAttr.getY(i) + posAttr.getY(i + 1) + posAttr.getY(i + 2)) / 3;
       let col = cGrass;
-      if (avgY < -1.8) col = cWater;
-      else if (avgY < -0.95) col = cSand;
-      else if (avgY < 2.2) col = cGrass;
-      else if (avgY < 5.2) col = cHill;
-      else if (avgY < 9.5) col = cRock;
+      if (y < -1.0) col = cSand;
+      else if (y < 2.2) col = cGrass;
+      else if (y < 5.4) col = cHill;
+      else if (y < 9.2) col = cRock;
       else col = cSnow;
-      for (let j = 0; j < 3; j++) colors.push(col.r, col.g, col.b);
+      landColors.push(col.r, col.g, col.b);
     }
-    landGeo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    landGeo.setAttribute("color", new THREE.Float32BufferAttribute(landColors, 3));
     landGeo.computeVertexNormals();
 
     const terrain = new THREE.Mesh(
       landGeo,
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshToonMaterial({
+        map: makeComicLandscapeTex(),
         vertexColors: true,
-        flatShading: true,
-        roughness: 0.9,
-        metalness: 0.02
+        gradientMap: toonGradient
       })
     );
     terrain.receiveShadow = true;
     scene.add(terrain);
 
-    // Plan d'eau turquoise dans les creux
+    // Eau douce en contrebas
     const water = new THREE.Mesh(
-      new THREE.CircleGeometry(56, 40),
-      new THREE.MeshStandardMaterial({
-        color: 0x0ea5e9, roughness: 0.22, metalness: 0.12, transparent: true, opacity: 0.88
+      new THREE.CircleGeometry(60, 48),
+      new THREE.MeshToonMaterial({
+        color: 0x3b7fa1, gradientMap: toonGradient, transparent: true, opacity: 0.78
       })
     );
     water.rotation.x = -Math.PI / 2;
-    water.position.y = -1.62;
+    water.position.y = -1.68;
     scene.add(water);
 
-    // Arbres sapins low-poly BD proches de l'arène
-    function makePineTree(scale = 1) {
+    // Sapins BD encrés bien ancrés dans le sol
+    function makeComicPineTree(scale = 1) {
       const g = new THREE.Group();
       const trunk = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.14 * scale, 0.2 * scale, 0.95 * scale, 6),
-        new THREE.MeshToonMaterial({ color: 0x92400e, gradientMap: toonGradient })
+        new THREE.CylinderGeometry(0.14 * scale, 0.2 * scale, 0.9 * scale, 7),
+        new THREE.MeshToonMaterial({ color: 0x7c5338, gradientMap: toonGradient })
       );
-      trunk.position.y = 0.45 * scale;
-      addOutline(trunk, 1.12);
+      trunk.position.y = 0.35 * scale;
+      addOutline(trunk, 1.13);
       g.add(trunk);
 
-      const leafMat = new THREE.MeshToonMaterial({ color: 0x15803d, gradientMap: toonGradient });
-      const c1 = new THREE.Mesh(new THREE.ConeGeometry(0.95 * scale, 1.65 * scale, 6), leafMat);
-      c1.position.y = 1.48 * scale;
-      addOutline(c1, 1.09);
-      const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.68 * scale, 1.35 * scale, 6), leafMat);
-      c2.position.y = 2.35 * scale;
-      addOutline(c2, 1.09);
+      const leafMat = new THREE.MeshToonMaterial({ color: 0x3d7357, gradientMap: toonGradient });
+      const c1 = new THREE.Mesh(new THREE.ConeGeometry(0.95 * scale, 1.65 * scale, 7), leafMat);
+      c1.position.y = 1.35 * scale;
+      addOutline(c1, 1.1);
+      const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.68 * scale, 1.35 * scale, 7), leafMat);
+      c2.position.y = 2.2 * scale;
+      addOutline(c2, 1.1);
       g.add(c1, c2);
       return g;
     }
 
-    const rockMat = new THREE.MeshStandardMaterial({
-      color: 0x94a3b8, flatShading: true, roughness: 0.9
-    });
+    const rockMat = new THREE.MeshToonMaterial({ color: 0x748394, gradientMap: toonGradient });
 
-    for (let i = 0; i < 64; i++) {
-      const angle = (i / 64) * Math.PI * 2 + (Math.random() - 0.5) * 0.2;
-      const dist = 7.4 + Math.random() * 20;
+    for (let i = 0; i < 46; i++) {
+      const angle = (i / 46) * Math.PI * 2 + (Math.random() - 0.5) * 0.22;
+      const dist = 8.4 + Math.random() * 22;
       const x = Math.cos(angle) * dist;
       const z = Math.sin(angle) * dist;
       const y = terrainHeight(x, z);
-      if (y < -1.15 || y > 9.5) continue;
+      if (y < -1.15 || y > 8.5) continue;
 
-      if (Math.random() < 0.72) {
-        const tree = makePineTree(0.75 + Math.random() * 0.85);
-        tree.position.set(x, y - 0.1, z);
+      if (Math.random() < 0.78) {
+        const tree = makeComicPineTree(0.75 + Math.random() * 0.75);
+        tree.position.set(x, y - 0.22, z);
         tree.rotation.y = Math.random() * Math.PI;
         scene.add(tree);
       } else {
-        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45 + Math.random() * 0.65, 0), rockMat);
-        rock.position.set(x, y + 0.15, z);
-        rock.scale.set(1.25, 0.78, 1.0);
-        rock.rotation.set(Math.random(), Math.random(), Math.random());
-        addOutline(rock, 1.08);
+        const rock = new THREE.Mesh(new THREE.SphereGeometry(0.55 + Math.random() * 0.45, 9, 7), rockMat);
+        rock.position.set(x, y - 0.05, z);
+        rock.scale.set(1.3, 0.65, 1.0);
+        addOutline(rock, 1.11);
         scene.add(rock);
       }
     }
 
-    // Petites tours d'échecs posées sur les collines au loin (clin d'œil Échec Dice)
+    // Tours d'échecs BD posées sur les collines
     function makeTowerLandmark(x, z) {
       const y = terrainHeight(x, z);
       const g = new THREE.Group();
-      const mat = new THREE.MeshToonMaterial({ color: 0xe2e8f0, gradientMap: toonGradient });
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.0, 3.6, 8), mat);
-      body.position.y = 1.8;
-      addOutline(body, 1.08);
-      const top = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 0.95, 0.7, 8), mat);
-      top.position.y = 3.8;
-      addOutline(top, 1.08);
+      const mat = new THREE.MeshToonMaterial({ color: 0xd8dee6, gradientMap: toonGradient });
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.96, 3.3, 10), mat);
+      body.position.y = 1.5;
+      addOutline(body, 1.09);
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 0.9, 0.65, 10), mat);
+      top.position.y = 3.35;
+      addOutline(top, 1.09);
       const roof = new THREE.Mesh(
-        new THREE.ConeGeometry(1.1, 1.4, 8),
-        new THREE.MeshToonMaterial({ color: 0xef4444, gradientMap: toonGradient })
+        new THREE.ConeGeometry(1.06, 1.3, 10),
+        new THREE.MeshToonMaterial({ color: 0xc95b5b, gradientMap: toonGradient })
       );
-      roof.position.y = 4.8;
-      addOutline(roof, 1.08);
+      roof.position.y = 4.3;
+      addOutline(roof, 1.09);
       g.add(body, top, roof);
-      g.position.set(x, y - 0.3, z);
+      g.position.set(x, y - 0.45, z);
       scene.add(g);
     }
-    makeTowerLandmark(-16, -15);
-    makeTowerLandmark(18, -14);
-    makeTowerLandmark(15, 17);
+    makeTowerLandmark(-17, -16);
+    makeTowerLandmark(19, -15);
+    makeTowerLandmark(16, 18);
 
-    // Nuages cartoon qui dérivent dans le ciel
+    // Nuages BD encrés qui dérivent dans le ciel
     const clouds = [];
-    const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
-    for (let i = 0; i < 10; i++) {
+    const cloudMat = new THREE.MeshToonMaterial({ color: 0xeef3f7, gradientMap: toonGradient, fog: false });
+    for (let i = 0; i < 9; i++) {
       const cg = new THREE.Group();
       for (let j = 0; j < 3; j++) {
-        const puff = new THREE.Mesh(new THREE.SphereGeometry(1.1 + (j === 1 ? 0.5 : 0), 10, 8), cloudMat);
-        puff.position.set((j - 1) * 1.1, j === 1 ? 0.35 : 0, 0);
-        puff.scale.set(1.2, 0.7, 0.85);
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(1.05 + (j === 1 ? 0.45 : 0), 12, 10), cloudMat);
+        puff.position.set((j - 1) * 1.05, j === 1 ? 0.32 : 0, 0);
+        puff.scale.set(1.2, 0.68, 0.85);
+        addOutline(puff, 1.1);
         cg.add(puff);
       }
-      const a = (i / 10) * Math.PI * 2;
-      const r = 24 + (i % 3) * 10;
-      cg.position.set(Math.cos(a) * r, 10 + (i % 4) * 2.5, Math.sin(a) * r);
+      const a = (i / 9) * Math.PI * 2;
+      const r = 26 + (i % 3) * 9;
+      cg.position.set(Math.cos(a) * r, 10.5 + (i % 3) * 2.2, Math.sin(a) * r);
       scene.add(cg);
-      clouds.push({ mesh: cg, angle: a, dist: r, speed: 0.015 + (i % 3) * 0.008 });
+      clouds.push({ mesh: cg, angle: a, dist: r, speed: 0.012 + (i % 3) * 0.006 });
     }
 
     // Texture pierre matte avec micro-grain pour le damier
