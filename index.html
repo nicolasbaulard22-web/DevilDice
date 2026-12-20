@@ -8,7 +8,7 @@
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
     html, body {
       margin: 0; padding: 0; width: 100%; height: 100%;
-      overflow: hidden; background: #1a233a; color: #f8fafc;
+      overflow: hidden; background: #141b30; color: #f8fafc;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       touch-action: none;
     }
@@ -110,10 +110,11 @@
     };
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x3a4870, 0.0045);
+    scene.fog = new THREE.FogExp2(0x2d3b63, 0.0052);
 
-    const camera = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, 0.1, 260);
-    const orbit = { yaw: 0.48, pitch: 0.56, dist: 13.0, minDist: 6.2, maxDist: 24.0 };
+    const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.1, 280);
+    // Cadrage plus large pour voir le monde autour dès le départ
+    const orbit = { yaw: 0.52, pitch: 0.58, dist: 15.6, minDist: 7.2, maxDist: 28.0 };
     let shake = 0;
 
     function updateCamera() {
@@ -124,7 +125,7 @@
         camera.position.x += (Math.random() - 0.5) * shake;
         camera.position.y += (Math.random() - 0.5) * shake;
       }
-      camera.lookAt(0, 0.25, 0);
+      camera.lookAt(0, 0.35, 0);
     }
     updateCamera();
 
@@ -135,33 +136,40 @@
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.body.appendChild(renderer.domElement);
 
+    // Ciel BD crépusculaire avec lune & halo
     function makeSkyDome() {
       const c = document.createElement("canvas");
       c.width = 4; c.height = 256;
       const ctx = c.getContext("2d");
       const grad = ctx.createLinearGradient(0, 0, 0, 256);
-      grad.addColorStop(0.0, "#151f3d");
-      grad.addColorStop(0.42, "#32497a");
-      grad.addColorStop(0.75, "#6b88b8");
-      grad.addColorStop(1.0, "#b8c7de");
+      grad.addColorStop(0.0, "#10172e");
+      grad.addColorStop(0.42, "#283c6b");
+      grad.addColorStop(0.75, "#5c76a8");
+      grad.addColorStop(1.0, "#a8b8d6");
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 4, 256);
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
       return new THREE.Mesh(
-        new THREE.SphereGeometry(145, 24, 16),
+        new THREE.SphereGeometry(155, 24, 16),
         new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false })
       );
     }
     scene.add(makeSkyDome());
 
-    const moon = new THREE.Mesh(
-      new THREE.CircleGeometry(7.0, 32),
-      new THREE.MeshBasicMaterial({ color: 0xfef3c7, fog: false })
+    const moonGroup = new THREE.Group();
+    const moonHalo = new THREE.Mesh(
+      new THREE.CircleGeometry(12.5, 32),
+      new THREE.MeshBasicMaterial({ color: 0xfef3c7, transparent: true, opacity: 0.18, fog: false })
     );
-    moon.position.set(-22, 22, -52);
-    moon.lookAt(0, 0, 0);
-    scene.add(moon);
+    const moonDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(7.2, 32),
+      new THREE.MeshBasicMaterial({ color: 0xfef9c3, fog: false })
+    );
+    moonGroup.add(moonHalo, moonDisc);
+    moonGroup.position.set(-24, 22, -56);
+    moonGroup.lookAt(0, 0, 0);
+    scene.add(moonGroup);
 
     function makeToonGradient() {
       const c = document.createElement("canvas");
@@ -184,22 +192,23 @@
       mesh.add(out);
     }
 
-    scene.add(new THREE.HemisphereLight(0xdbeafe, 0x3b4859, 1.4));
-    const moonLight = new THREE.DirectionalLight(0xffffff, 1.55);
+    scene.add(new THREE.HemisphereLight(0xdbeafe, 0x38465e, 1.45));
+    const moonLight = new THREE.DirectionalLight(0xffffff, 1.6);
     moonLight.position.set(-14, 24, -12);
     moonLight.castShadow = true;
     moonLight.shadow.mapSize.set(1024, 1024);
     scene.add(moonLight);
 
-    const lightningLight = new THREE.PointLight(0xfef08a, 0, 40);
+    const lightningLight = new THREE.PointLight(0xfef08a, 0, 44);
     lightningLight.position.set(0, 6, 0);
     scene.add(lightningLight);
 
+    // Sol BD à trame
     function makeComicGroundTex() {
       const c = document.createElement("canvas");
       c.width = 512; c.height = 512;
       const ctx = c.getContext("2d");
-      ctx.fillStyle = "#697e87";
+      ctx.fillStyle = "#627885";
       ctx.fillRect(0, 0, 512, 512);
       ctx.fillStyle = "rgba(9, 11, 16, 0.14)";
       for (let y = 8; y < 512; y += 18) {
@@ -212,29 +221,29 @@
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(11, 11);
+      tex.repeat.set(12, 12);
       tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
       return tex;
     }
 
     function terrainHeight(x, z) {
       const d = Math.hypot(x, z);
-      const flatMask = THREE.MathUtils.smoothstep(d, 6.2, 11.4);
+      const flatMask = THREE.MathUtils.smoothstep(d, 6.4, 11.6);
       const waves =
-        Math.sin(x * 0.18) * Math.cos(z * 0.18) * 2.8 +
-        Math.sin(x * 0.09 + 1.1) * Math.sin(z * 0.1) * 3.8;
-      const hills = THREE.MathUtils.smoothstep(d, 13, 40) * 11.5;
+        Math.sin(x * 0.18) * Math.cos(z * 0.18) * 2.4 +
+        Math.sin(x * 0.09 + 1.1) * Math.sin(z * 0.1) * 3.4;
+      const hills = THREE.MathUtils.smoothstep(d, 14, 42) * 11.5;
       return -1.45 + flatMask * (waves + hills);
     }
 
-    const landGeo = new THREE.PlaneGeometry(135, 135, 68, 68);
+    const landGeo = new THREE.PlaneGeometry(150, 150, 72, 72);
     landGeo.rotateX(-Math.PI / 2);
     const landPos = landGeo.attributes.position;
     const landColors = [];
-    const cMire = new THREE.Color(0x5a7082);
-    const cMoss = new THREE.Color(0x6c8c80);
-    const cHill = new THREE.Color(0x5d6e8a);
-    const cPeak = new THREE.Color(0x8394b5);
+    const cPath = new THREE.Color(0x6b778a);
+    const cMoss = new THREE.Color(0x5f7d75);
+    const cHill = new THREE.Color(0x526482);
+    const cPeak = new THREE.Color(0x7d90b3);
 
     for (let i = 0; i < landPos.count; i++) {
       const x = landPos.getX(i);
@@ -243,7 +252,7 @@
       landPos.setY(i, y);
 
       let col = cMoss;
-      if (y < -1.1) col = cMire;
+      if (y < -1.1) col = cPath;
       else if (y < 2.2) col = cMoss;
       else if (y < 5.6) col = cHill;
       else col = cPeak;
@@ -259,6 +268,18 @@
     terrain.receiveShadow = true;
     scene.add(terrain);
 
+    // Allée de dalles menant au plateau
+    const pathMat = new THREE.MeshToonMaterial({ color: 0x8b96a8, gradientMap: toonGradient });
+    for (let i = 0; i < 6; i++) {
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.16, 0.95), pathMat);
+      const z = 5.4 + i * 1.35;
+      slab.position.set(Math.sin(i * 0.35) * 0.4, terrainHeight(0, z) + 0.08, z);
+      slab.rotation.y = Math.sin(i * 0.35) * 0.15;
+      addOutline(slab, 1.09);
+      scene.add(slab);
+    }
+
+    // Château gothique complet avec murailles & tours
     function makeGothicCastle(x, z) {
       const y = terrainHeight(x, z);
       const g = new THREE.Group();
@@ -266,39 +287,96 @@
       const roofMat = new THREE.MeshToonMaterial({ color: 0x1e1b4b, gradientMap: toonGradient });
       const winMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
 
-      const keep = new THREE.Mesh(new THREE.BoxGeometry(5.2, 6.2, 4.2), stoneMat);
-      keep.position.y = 2.9;
-      addOutline(keep, 1.09);
+      const keep = new THREE.Mesh(new THREE.BoxGeometry(6.4, 7.2, 4.6), stoneMat);
+      keep.position.y = 3.4;
+      addOutline(keep, 1.08);
       g.add(keep);
 
-      const towerOffsets = [[-2.9, -2.2], [2.9, -2.2], [-2.9, 2.2], [2.9, 2.2]];
-      for (const [tx, tz] of towerOffsets) {
-        const th = tz < 0 ? 7.8 : 5.8;
-        const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.45, th, 10), stoneMat);
+      // Muraille d'enceinte
+      const wallL = new THREE.Mesh(new THREE.BoxGeometry(4.2, 3.2, 1.1), stoneMat);
+      wallL.position.set(-4.6, 1.5, 0.6);
+      addOutline(wallL, 1.09);
+      const wallR = wallL.clone();
+      wallR.position.x = 4.6;
+      g.add(wallL, wallR);
+
+      const towers = [[-3.5, -2.4], [3.5, -2.4], [-3.5, 2.4], [3.5, 2.4], [-6.8, 0.6], [6.8, 0.6]];
+      for (const [tx, tz] of towers) {
+        const th = tz < 0 ? 9.2 : 6.2;
+        const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.52, th, 10), stoneMat);
         tower.position.set(tx, th / 2 - 0.1, tz);
         addOutline(tower, 1.1);
-        const roof = new THREE.Mesh(new THREE.ConeGeometry(1.6, 2.7, 10), roofMat);
-        roof.position.set(tx, th + 1.15, tz);
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(1.68, 2.9, 10), roofMat);
+        roof.position.set(tx, th + 1.25, tz);
         addOutline(roof, 1.1);
         g.add(tower, roof);
       }
 
-      for (const [wx, wy] of [[-1.1, 3.8], [1.1, 3.8], [0, 2.0]]) {
-        const win = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.98, 0.22), winMat);
-        win.position.set(wx, wy, 2.15);
+      for (const [wx, wy] of [[-1.6, 4.6], [1.6, 4.6], [0, 4.6], [-1.6, 2.3], [1.6, 2.3]]) {
+        const win = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.05, 0.24), winMat);
+        win.position.set(wx, wy, 2.38);
         g.add(win);
       }
 
-      g.position.set(x, y - 0.4, z);
-      g.lookAt(0, y - 0.4, 0);
+      g.position.set(x, y - 0.35, z);
+      g.lookAt(0, y - 0.35, 0);
       scene.add(g);
     }
-    makeGothicCastle(-15.5, -17.5);
+    makeGothicCastle(-15.5, -18.5);
 
+    // Portail / piliers à lanternes autour du cimetière
+    const lanterns = [];
+    function makeLanternPost(x, z) {
+      const y = terrainHeight(x, z);
+      const g = new THREE.Group();
+      const iron = new THREE.MeshToonMaterial({ color: 0x1e293b, gradientMap: toonGradient });
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 2.4, 0.32), iron);
+      post.position.y = 1.1;
+      addOutline(post, 1.14);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.42, 4), iron);
+      cap.rotation.y = Math.PI / 4;
+      cap.position.y = 2.45;
+      addOutline(cap, 1.14);
+      const bulb = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.38, 0.28),
+        new THREE.MeshBasicMaterial({ color: 0xfde047 })
+      );
+      bulb.position.y = 2.08;
+      g.add(post, cap, bulb);
+      g.position.set(x, y - 0.1, z);
+      scene.add(g);
+      lanterns.push({ bulb, phase: Math.random() * Math.PI * 2 });
+    }
+    makeLanternPost(-5.6, 5.6);
+    makeLanternPost(5.6, 5.6);
+    makeLanternPost(6.8, -5.8);
+
+    // Mausolée BD sur le côté droit
+    function makeMausoleum(x, z) {
+      const y = terrainHeight(x, z);
+      const g = new THREE.Group();
+      const stone = new THREE.MeshToonMaterial({ color: 0xdbe2ec, gradientMap: toonGradient });
+      const dark = new THREE.MeshToonMaterial({ color: 0x1e293b, gradientMap: toonGradient });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.4, 3.0), stone);
+      body.position.y = 1.1;
+      addOutline(body, 1.09);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(2.55, 1.6, 4), dark);
+      roof.rotation.y = Math.PI / 4;
+      roof.position.y = 3.0;
+      addOutline(roof, 1.09);
+      const door = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.6, 0.2), dark);
+      door.position.set(0, 0.85, 1.52);
+      g.add(body, roof, door);
+      g.position.set(x, y - 0.2, z);
+      g.lookAt(0, y - 0.2, 0);
+      scene.add(g);
+    }
+    makeMausoleum(15.5, -9.5);
+
+    // Tombes & croix BD à gros contour
     function makeTombstone(isCross = false, scale = 1) {
       const g = new THREE.Group();
       const mat = new THREE.MeshToonMaterial({ color: 0xe2e8f0, gradientMap: toonGradient });
-
       if (isCross) {
         const v = new THREE.Mesh(new THREE.BoxGeometry(0.3 * scale, 1.6 * scale, 0.26 * scale), mat);
         v.position.y = 0.74 * scale;
@@ -320,50 +398,76 @@
       return g;
     }
 
-    function makeDeadTree(scale = 1) {
+    // Buissons / arbres BD touffus (fini les troncs nus)
+    function makeBushTree(scale = 1) {
       const g = new THREE.Group();
-      const bark = new THREE.MeshToonMaterial({ color: 0x334155, gradientMap: toonGradient });
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * scale, 0.28 * scale, 2.5 * scale, 8), bark);
-      trunk.position.y = 1.15 * scale;
-      addOutline(trunk, 1.16);
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18 * scale, 0.26 * scale, 1.1 * scale, 8),
+        new THREE.MeshToonMaterial({ color: 0x3f3338, gradientMap: toonGradient })
+      );
+      trunk.position.y = 0.45 * scale;
+      addOutline(trunk, 1.15);
       g.add(trunk);
 
-      const b1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08 * scale, 0.13 * scale, 1.35 * scale, 7), bark);
-      b1.position.set(0.42 * scale, 1.95 * scale, 0);
-      b1.rotation.z = -0.65;
-      addOutline(b1, 1.18);
-
-      const b2 = b1.clone();
-      b2.position.set(-0.38 * scale, 1.75 * scale, 0.1 * scale);
-      b2.rotation.z = 0.72;
-      g.add(b1, b2);
+      const leafMat = new THREE.MeshToonMaterial({ color: 0x2d5a5e, gradientMap: toonGradient });
+      const puffs = [[0, 1.45, 0, 0.85], [-0.55, 1.2, 0.15, 0.55], [0.55, 1.25, -0.1, 0.58]];
+      for (const [px, py, pz, r] of puffs) {
+        const m = new THREE.Mesh(new THREE.DodecahedronGeometry(r * scale, 1), leafMat);
+        m.position.set(px * scale, py * scale, pz * scale);
+        addOutline(m, 1.12);
+        g.add(m);
+      }
       return g;
     }
 
-    for (let i = 0; i < 42; i++) {
-      const angle = (i / 42) * Math.PI * 2 + (Math.random() - 0.5) * 0.2;
-      const dist = 8.0 + Math.random() * 16;
+    // Citrouilles BD
+    function makePumpkin(scale = 1) {
+      const m = new THREE.Mesh(
+        new THREE.SphereGeometry(0.38 * scale, 12, 10),
+        new THREE.MeshToonMaterial({ color: 0xf97316, gradientMap: toonGradient })
+      );
+      m.scale.set(1.2, 0.85, 1.0);
+      addOutline(m, 1.14);
+      const stem = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.06 * scale, 0.08 * scale, 0.22 * scale, 6),
+        new THREE.MeshToonMaterial({ color: 0x166534, gradientMap: toonGradient })
+      );
+      stem.position.y = 0.34 * scale;
+      m.add(stem);
+      return m;
+    }
+
+    for (let i = 0; i < 48; i++) {
+      const angle = (i / 48) * Math.PI * 2 + (Math.random() - 0.5) * 0.18;
+      const dist = 7.8 + Math.random() * 17;
       const x = Math.cos(angle) * dist;
       const z = Math.sin(angle) * dist;
-      if (Math.hypot(x + 15.5, z + 17.5) < 9.5) continue;
+      if (Math.hypot(x + 15.5, z + 18.5) < 10.5) continue;
+      if (Math.hypot(x - 15.5, z + 9.5) < 4.5) continue;
+      if (Math.abs(x) < 1.6 && z > 4.5) continue; // garde l'allée dégagée
 
       const y = terrainHeight(x, z);
       if (y < -1.2 || y > 8.0) continue;
 
-      if (Math.random() < 0.76) {
+      const r = Math.random();
+      if (r < 0.54) {
         const grave = makeTombstone(Math.random() < 0.45, 0.85 + Math.random() * 0.45);
-        grave.position.set(x, y - 0.15, z);
+        grave.position.set(x, y - 0.14, z);
         grave.rotation.y = Math.random() * Math.PI;
-        grave.rotation.z = (Math.random() - 0.5) * 0.2;
+        grave.rotation.z = (Math.random() - 0.5) * 0.18;
         scene.add(grave);
-      } else {
-        const tree = makeDeadTree(0.8 + Math.random() * 0.45);
-        tree.position.set(x, y - 0.18, z);
-        tree.rotation.y = Math.random() * Math.PI;
+      } else if (r < 0.82) {
+        const tree = makeBushTree(0.78 + Math.random() * 0.45);
+        tree.position.set(x, y - 0.15, z);
         scene.add(tree);
+      } else {
+        const p = makePumpkin(0.75 + Math.random() * 0.4);
+        p.position.set(x, y + 0.18, z);
+        scene.add(p);
       }
     }
 
+    // Nuages BD encrés
     const clouds = [];
     const cloudMat = new THREE.MeshToonMaterial({ color: 0xe2e8f0, gradientMap: toonGradient, fog: false });
     for (let i = 0; i < 8; i++) {
@@ -376,12 +480,43 @@
         cg.add(puff);
       }
       const a = (i / 8) * Math.PI * 2;
-      const r = 26 + (i % 3) * 9;
-      cg.position.set(Math.cos(a) * r, 11.5 + (i % 3) * 2.2, Math.sin(a) * r);
+      const r = 28 + (i % 3) * 9;
+      cg.position.set(Math.cos(a) * r, 11.8 + (i % 3) * 2.2, Math.sin(a) * r);
       scene.add(cg);
       clouds.push({ mesh: cg, angle: a, dist: r, speed: 0.012 + (i % 3) * 0.006 });
     }
 
+    // Petites chauves-souris BD en vol
+    const bats = [];
+    const batMat = new THREE.MeshBasicMaterial({ color: 0x090b10 });
+    for (let i = 0; i < 7; i++) {
+      const bg = new THREE.Group();
+      const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.18), batMat);
+      wingL.position.x = -0.22;
+      const wingR = wingL.clone();
+      wingR.position.x = 0.22;
+      bg.add(wingL, wingR);
+      const a = (i / 7) * Math.PI * 2;
+      const r = 11 + (i % 3) * 4.5;
+      bg.position.set(Math.cos(a) * r, 5.2 + (i % 3) * 1.4, Math.sin(a) * r);
+      scene.add(bg);
+      bats.push({ g: bg, wingL, wingR, angle: a, r, speed: 0.28 + (i % 3) * 0.08, phase: i * 1.1 });
+    }
+
+    // Lucioles / braises dorées flottantes
+    const fireflies = [];
+    const ffMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+    for (let i = 0; i < 24; i++) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), ffMat);
+      const a = Math.random() * Math.PI * 2;
+      const r = 6.5 + Math.random() * 14;
+      const baseY = 0.5 + Math.random() * 3.5;
+      m.position.set(Math.cos(a) * r, baseY, Math.sin(a) * r);
+      scene.add(m);
+      fireflies.push({ m, baseY, phase: Math.random() * Math.PI * 2, speed: 1.5 + Math.random() * 1.5 });
+    }
+
+    // Damier & dés
     function makeStoneTex(baseHex) {
       const c = document.createElement("canvas");
       c.width = 256; c.height = 256;
@@ -473,32 +608,23 @@
       }
     }
 
-    // Texture faciale style skate BD (yeux en amande + dents de squelette)
     function makeSkullFaceTex() {
       const c = document.createElement("canvas");
       c.width = 512; c.height = 256;
       const ctx = c.getContext("2d");
       ctx.fillStyle = "#f8fafc";
       ctx.fillRect(0, 0, 512, 256);
-
-      // Centré sur la face avant (u ~ 0.25 en Three.js SphereGeometry)
       const cx = 128, cy = 126;
-
-      // Yeux en amande encrés
       ctx.fillStyle = "#090b10";
       ctx.beginPath();
       ctx.ellipse(cx - 46, cy - 8, 28, 36, -0.25, 0, Math.PI * 2);
       ctx.ellipse(cx + 46, cy - 8, 28, 36, 0.25, 0, Math.PI * 2);
       ctx.fill();
-
-      // Reflet blanc dans l'œil
       ctx.fillStyle = "#ffffff";
       ctx.beginPath();
       ctx.ellipse(cx - 53, cy - 20, 7, 10, -0.2, 0, Math.PI * 2);
       ctx.ellipse(cx + 39, cy - 20, 7, 10, 0.2, 0, Math.PI * 2);
       ctx.fill();
-
-      // Petit nez squelette
       ctx.fillStyle = "#090b10";
       ctx.beginPath();
       ctx.moveTo(cx, cy + 20);
@@ -506,8 +632,6 @@
       ctx.lineTo(cx + 12, cy + 44);
       ctx.closePath();
       ctx.fill();
-
-      // Sourire avec dents encrées
       ctx.strokeStyle = "#090b10";
       ctx.lineWidth = 7;
       ctx.lineCap = "round";
@@ -515,7 +639,6 @@
       ctx.moveTo(cx - 52, cy + 68);
       ctx.quadraticCurveTo(cx, cy + 88, cx + 52, cy + 68);
       ctx.stroke();
-
       ctx.lineWidth = 5;
       for (let i = -3; i <= 3; i++) {
         const tx = cx + i * 14;
@@ -524,34 +647,26 @@
         ctx.lineTo(tx, cy + 82);
         ctx.stroke();
       }
-
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
       return tex;
     }
 
-    // Joueur BD sculpté : silhouette capuche-goutte, crâne poire, cape à pans & faux
     function buildSculptedGrimReaper() {
       const g = new THREE.Group();
       const blackMat = new THREE.MeshToonMaterial({ color: 0x10131a, gradientMap: toonGradient, side: THREE.DoubleSide });
       const goldMat = new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap: toonGradient });
       const steelMat = new THREE.MeshToonMaterial({ color: 0xe2e8f0, gradientMap: toonGradient });
 
-      // 1. Cape sculptée (profil en goutte/cloche via LatheGeometry)
       const capePts = [
-        new THREE.Vector2(0.0, 0.62),
-        new THREE.Vector2(0.24, 0.56),
-        new THREE.Vector2(0.36, 0.34),
-        new THREE.Vector2(0.46, 0.04),
-        new THREE.Vector2(0.38, 0.0)
+        new THREE.Vector2(0.0, 0.62), new THREE.Vector2(0.24, 0.56),
+        new THREE.Vector2(0.36, 0.34), new THREE.Vector2(0.46, 0.04), new THREE.Vector2(0.38, 0.0)
       ];
-      const capeGeo = new THREE.LatheGeometry(capePts, 18);
-      const cape = new THREE.Mesh(capeGeo, blackMat);
+      const cape = new THREE.Mesh(new THREE.LatheGeometry(capePts, 18), blackMat);
       cape.castShadow = true;
       addOutline(cape, 1.11);
       g.add(cape);
 
-      // 2. Capuche pointue vers l'arrière (style skate BD)
       const hoodGeo = new THREE.ConeGeometry(0.37, 0.68, 14);
       hoodGeo.rotateX(-Math.PI * 0.62);
       const hood = new THREE.Mesh(hoodGeo, blackMat);
@@ -559,32 +674,26 @@
       addOutline(hood, 1.1);
       g.add(hood);
 
-      // 3. Crâne sculpté (front large + base effilée)
       const skullPts = [
-        new THREE.Vector2(0.0, 0.0),
-        new THREE.Vector2(0.16, 0.06),
-        new THREE.Vector2(0.28, 0.22),
-        new THREE.Vector2(0.34, 0.44),
-        new THREE.Vector2(0.27, 0.62),
-        new THREE.Vector2(0.0, 0.68)
+        new THREE.Vector2(0.0, 0.0), new THREE.Vector2(0.16, 0.06), new THREE.Vector2(0.28, 0.22),
+        new THREE.Vector2(0.34, 0.44), new THREE.Vector2(0.27, 0.62), new THREE.Vector2(0.0, 0.68)
       ];
-      const skullGeo = new THREE.LatheGeometry(skullPts, 20);
-      const skullMat = new THREE.MeshToonMaterial({ map: makeSkullFaceTex(), gradientMap: toonGradient });
-      const skull = new THREE.Mesh(skullGeo, skullMat);
+      const skull = new THREE.Mesh(
+        new THREE.LatheGeometry(skullPts, 20),
+        new THREE.MeshToonMaterial({ map: makeSkullFaceTex(), gradientMap: toonGradient })
+      );
       skull.position.set(0, 0.54, 0.06);
-      skull.rotation.y = -Math.PI / 2; // oriente la texture faciale vers +Z
+      skull.rotation.y = -Math.PI / 2;
       skull.castShadow = true;
       addOutline(skull, 1.09);
       g.add(skull);
 
-      // 4. Couronne dorée discrète au sommet
       const crown = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.18, 5), goldMat);
       crown.position.set(0, 1.27, 0.03);
       crown.rotation.z = -0.12;
       addOutline(crown, 1.15);
       g.add(crown);
 
-      // 5. Bras courts articulés (capsules/cylindres arrondis)
       const armGeo = new THREE.CapsuleGeometry(0.075, 0.16, 6, 10);
       armGeo.rotateZ(Math.PI / 2);
       const armL = new THREE.Mesh(armGeo, blackMat);
@@ -597,7 +706,6 @@
       g.userData.cape = cape;
       g.add(armL, armR);
 
-      // 6. Faux BD (manche doré + lame courbée)
       const scythe = new THREE.Group();
       const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.15, 8), goldMat);
       shaft.position.y = 0.56;
@@ -622,7 +730,6 @@
       const posAttr = geo.attributes.position;
       const half = size / 2;
       const v = new THREE.Vector3();
-
       for (let i = 0; i < posAttr.count; i++) {
         v.fromBufferAttribute(posAttr, i);
         const clamped = new THREE.Vector3(
@@ -686,11 +793,8 @@
         const jz = (i === 0 || i === segs) ? 0 : (Math.random() - 0.5) * 0.55;
         pts.push(new THREE.Vector3(pos.x + jx, 5.6 - t * 6.0, pos.z + jz));
       }
-      const geo = new THREE.BufferGeometry().setFromPoints(pts);
-      const mat = new THREE.LineBasicMaterial({ color: 0xfef08a });
-      const line = new THREE.Line(geo, mat);
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xfef08a }));
       scene.add(line);
-
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(0.18, 0.34, 24),
         new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
@@ -698,7 +802,6 @@
       ring.rotation.x = -Math.PI / 2;
       ring.position.set(pos.x, -0.46, pos.z);
       scene.add(ring);
-
       bolts.push({ line, ring, life: 0.34 });
     }
 
@@ -855,7 +958,6 @@
         sfxThunder(chain);
         lightningLight.intensity = 7.5;
         for (const d of diceToClear) spawnBolt(d.mesh.position);
-
         const starts = diceToClear.map((d) => ({ d, y: d.mesh.position.y }));
         const t0 = performance.now(), dur = 360;
         function frame(now) {
@@ -866,10 +968,7 @@
             d.mesh.scale.setScalar(1 - p * 0.35);
           }
           if (p < 1) requestAnimationFrame(frame);
-          else {
-            lightningLight.intensity = 0;
-            resolve();
-          }
+          else { lightningLight.intensity = 0; resolve(); }
         }
         requestAnimationFrame(frame);
       });
@@ -918,7 +1017,6 @@
         scoreEl.textContent = score;
         await new Promise((r) => setTimeout(r, 150));
       }
-
       if (!board[pos.r][pos.c]) {
         const next = board.flat().find(Boolean);
         if (next) { pos = { r: next.r, c: next.c }; syncGuardian(); }
@@ -939,11 +1037,9 @@
       const delta = { up: [-1,0], down: [1,0], left: [0,-1], right: [0,1] }[dir];
       const nr = pos.r + delta[0], nc = pos.c + delta[1];
       if (nr < 0 || nr >= SIZE || nc < 0 || nc >= SIZE) return;
-
       const currentDie = board[pos.r][pos.c];
       const nextDie = board[nr][nc];
       if (!currentDie) return;
-
       busy = true;
       if (nextDie) {
         const fromR = pos.r, fromC = pos.c;
@@ -1019,8 +1115,8 @@
       orbit.dist = Math.max(orbit.minDist, Math.min(orbit.maxDist, orbit.dist + e.deltaY * 0.012));
     }, { passive: false });
 
-    document.getElementById("zoomInBtn").onclick = () => { orbit.dist = Math.max(orbit.minDist, orbit.dist - 1.6); };
-    document.getElementById("zoomOutBtn").onclick = () => { orbit.dist = Math.min(orbit.maxDist, orbit.dist + 1.6); };
+    document.getElementById("zoomInBtn").onclick = () => { orbit.dist = Math.max(orbit.minDist, orbit.dist - 1.8); };
+    document.getElementById("zoomOutBtn").onclick = () => { orbit.dist = Math.min(orbit.maxDist, orbit.dist + 1.8); };
     document.getElementById("resetBtn").onclick = loadTrial;
     document.getElementById("soundBtn").onclick = (e) => {
       soundOn = !soundOn;
@@ -1056,6 +1152,26 @@
         c.mesh.position.x = Math.cos(c.angle) * c.dist;
         c.mesh.position.z = Math.sin(c.angle) * c.dist;
         c.mesh.lookAt(0, c.mesh.position.y, 0);
+      });
+
+      bats.forEach((b) => {
+        b.angle += b.speed * dt;
+        b.g.position.x = Math.cos(b.angle) * b.r;
+        b.g.position.z = Math.sin(b.angle) * b.r;
+        b.g.position.y = 5.0 + Math.sin(now * 0.003 + b.phase) * 0.7;
+        b.g.rotation.y = -b.angle;
+        const flap = Math.sin(now * 0.02 + b.phase) * 0.65;
+        b.wingL.rotation.z = flap;
+        b.wingR.rotation.z = -flap;
+      });
+
+      fireflies.forEach((f) => {
+        f.m.position.y = f.baseY + Math.sin(now * 0.002 * f.speed + f.phase) * 0.45;
+      });
+
+      lanterns.forEach((l) => {
+        const s = 0.92 + Math.sin(now * 0.007 + l.phase) * 0.12;
+        l.bulb.scale.setScalar(s);
       });
 
       if (!busy) {
