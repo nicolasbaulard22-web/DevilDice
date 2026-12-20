@@ -47,6 +47,58 @@
       transition: opacity 0.2s ease, transform 0.2s ease;
     }
     #banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1.05); }
+
+    /* Page d'accueil */
+    #homeScreen {
+      position: fixed; inset: 0; z-index: 25;
+      background: radial-gradient(circle at 50% 35%, rgba(24, 31, 46, 0.72), rgba(10, 14, 22, 0.92));
+      backdrop-filter: blur(5px);
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    #homeScreen.hidden { display: none; }
+    .home-card {
+      width: 100%; max-width: 390px;
+      background: #161c28;
+      border: 3.5px solid #090b10;
+      box-shadow: 0 10px 0 #090b10;
+      border-radius: 22px;
+      padding: 28px 24px;
+      text-align: center;
+    }
+    .home-tag {
+      display: inline-block;
+      background: #2d3442; color: #fde047;
+      border: 2px solid #090b10; border-radius: 999px;
+      padding: 4px 12px; font-size: 0.72rem; font-weight: 900; letter-spacing: 0.08em;
+      margin-bottom: 12px;
+    }
+    .home-title {
+      margin: 0 0 8px;
+      font-size: 2.15rem; font-weight: 900; letter-spacing: 0.04em;
+      color: #fff; text-shadow: 0 4px 0 #090b10;
+    }
+    .home-title span { color: #fde047; }
+    .home-rules {
+      margin: 14px 0 22px; padding: 12px 14px;
+      background: rgba(9, 11, 16, 0.45);
+      border: 2px solid #090b10; border-radius: 14px;
+      font-size: 0.82rem; line-height: 1.5; color: #cbd5e1; font-weight: 600;
+    }
+    .home-best {
+      margin-bottom: 18px; font-size: 0.86rem; font-weight: 900; color: #fde047;
+    }
+    #startBtn {
+      width: 100%;
+      background: #ff2a2a; color: #fff;
+      border: 3.5px solid #090b10;
+      box-shadow: 0 7px 0 #090b10;
+      border-radius: 16px;
+      padding: 15px 24px;
+      font-size: 1.35rem; font-weight: 900; letter-spacing: 0.14em;
+      cursor: pointer;
+    }
+    #startBtn:active { transform: translateY(4px); box-shadow: 0 3px 0 #090b10; }
+
     #gameOver {
       position: fixed; inset: 0; z-index: 20;
       background: rgba(10, 14, 22, 0.82);
@@ -83,6 +135,20 @@
       <button id="resetBtn" class="primary">Reset</button>
     </div>
   </div>
+
+  <div id="homeScreen">
+    <div class="home-card">
+      <div class="home-tag">ARCADE 6×6</div>
+      <h1 class="home-title">ÉCHEC <span>DICE</span></h1>
+      <div class="home-best">RECORD : <span id="bestScore">0</span></div>
+      <div class="home-rules">
+        Départ <b>2:30</b> · Combinaison = <b>+0.1s × dé</b><br />
+        Un dé pop toutes les <b>10s</b> · Plateau plein = <b>fin</b>
+      </div>
+      <button id="startBtn">STAR</button>
+    </div>
+  </div>
+
   <div id="banner">COMBO!</div>
   <div id="gameOver">
     <div class="card">
@@ -100,8 +166,9 @@
     const STEP_SIZE = 1.18;
     const OFFSET = ((SIZE - 1) * STEP_SIZE) / 2;
     const OPP = { 1: 6, 6: 1, 2: 5, 5: 2, 3: 4, 4: 3 };
-    const START_TIME = 150; // 2:30
-    const SPAWN_INTERVAL = 10; // 10s
+    const START_TIME = 150;
+    const SPAWN_INTERVAL = 10;
+    const BEST_KEY = "echec_dice_best_score";
 
     let audioCtx = null, soundOn = true;
     function ensureAudio() {
@@ -125,6 +192,7 @@
     const sfxRoll = () => playTone(210, 120, 0.12, "square", 0.06);
     const sfxSink = () => playTone(420, 140, 0.18, "triangle", 0.11);
     const sfxSpawn = () => playTone(520, 740, 0.08, "sine", 0.07);
+    const sfxStart = () => playTone(440, 880, 0.14, "triangle", 0.13);
     const sfxThunder = (c = 1) => {
       playTone(120 + c * 25, 45, 0.36, "sawtooth", 0.15);
       playTone(900 + c * 140, 260, 0.18, "square", 0.07);
@@ -289,19 +357,37 @@
     let board = [], pos = { r: 2, c: 2 }, score = 0, busy = false;
     let timeLeft = START_TIME;
     let spawnTimer = SPAWN_INTERVAL;
+    let started = false;
     let gameOver = false;
 
     const scoreEl = document.getElementById("score");
+    const bestScoreEl = document.getElementById("bestScore");
     const timerEl = document.getElementById("timer");
     const spawnBarEl = document.getElementById("spawnBar");
     const bannerEl = document.getElementById("banner");
+    const homeScreenEl = document.getElementById("homeScreen");
     const gameOverEl = document.getElementById("gameOver");
     const gameOverTitleEl = document.getElementById("gameOverTitle");
     const finalScoreEl = document.getElementById("finalScore");
 
+    function getBestScore() {
+      return Number(localStorage.getItem(BEST_KEY) || 0);
+    }
+    function syncBestScoreUI() {
+      bestScoreEl.textContent = getBestScore();
+    }
+    function saveBestScoreIfNeeded() {
+      const prevBest = getBestScore();
+      if (score > prevBest) {
+        localStorage.setItem(BEST_KEY, String(score));
+        syncBestScoreUI();
+      }
+    }
+
     function endGame(reasonTitle) {
       if (gameOver) return;
       gameOver = true;
+      saveBestScoreIfNeeded();
       gameOverTitleEl.textContent = reasonTitle;
       finalScoreEl.textContent = score;
       gameOverEl.classList.add("show");
@@ -317,7 +403,7 @@
     }
     function updateTimerUI() {
       timerEl.textContent = formatTime(timeLeft);
-      timerEl.classList.toggle("low", timeLeft <= 15);
+      timerEl.classList.toggle("low", started && timeLeft <= 15);
       spawnBarEl.textContent = `${Math.max(0, Math.ceil(spawnTimer))}s`;
     }
 
@@ -355,7 +441,7 @@
       return free;
     }
     function spawnRandomDie() {
-      if (gameOver) return;
+      if (!started || gameOver) return;
       const free = getFreeCells();
       if (free.length === 0) {
         endGame("PLATEAU REMPLI");
@@ -402,6 +488,13 @@
         if (Math.random() < 0.34) spawnDie(r, c);
       }
       syncMarker();
+    }
+    function startGame() {
+      ensureAudio();
+      sfxStart();
+      started = true;
+      homeScreenEl.classList.add("hidden");
+      loadTrial();
     }
 
     function animateJump(fromR, fromC, toR, toC) {
@@ -470,7 +563,7 @@
             const removable = grp.filter((die) => !(die.r === pos.r && die.c === pos.c));
             if (removable.length > 0) {
               score += val * removable.length * chain * 20;
-              timeBonus += val * 0.1; // 1 = +0.1s, 2 = +0.2s, 3 = +0.3s...
+              timeBonus += val * 0.1;
               toClear.push(...removable);
             }
           }
@@ -485,7 +578,8 @@
         }
         await animateSinkWithLightning(toClear, chain);
         for (const d of toClear) { spawnParticles(d.mesh.position); scene.remove(d.mesh); if (board[d.r]?.[d.c] === d) board[d.r][d.c] = null; }
-        chain++; scoreEl.textContent = score; await new Promise((r) => setTimeout(r, 150));
+        chain++; scoreEl.textContent = score; saveBestScoreIfNeeded();
+        await new Promise((r) => setTimeout(r, 150));
       }
       if (!board[pos.r][pos.c]) {
         const next = board.flat().find(Boolean);
@@ -502,10 +596,11 @@
         }
       }
       scoreEl.textContent = score;
+      saveBestScoreIfNeeded();
       if (!gameOver && getFreeCells().length === 0) endGame("PLATEAU REMPLI");
     }
     async function move(dir) {
-      if (busy || gameOver) return;
+      if (!started || busy || gameOver) return;
       const delta = { up: [-1,0], down: [1,0], left: [0,-1], right: [0,1] }[dir];
       const nr = pos.r + delta[0], nc = pos.c + delta[1];
       if (nr < 0 || nr >= SIZE || nc < 0 || nc >= SIZE) return;
@@ -554,6 +649,7 @@
     renderer.domElement.addEventListener("wheel", (e) => { e.preventDefault(); orbit.dist = Math.max(orbit.minDist, Math.min(orbit.maxDist, orbit.dist + e.deltaY * 0.012)); }, { passive: false });
     document.getElementById("zoomInBtn").onclick = () => { orbit.dist = Math.max(orbit.minDist, orbit.dist - 1.8); };
     document.getElementById("zoomOutBtn").onclick = () => { orbit.dist = Math.min(orbit.maxDist, orbit.dist + 1.8); };
+    document.getElementById("startBtn").onclick = startGame;
     document.getElementById("resetBtn").onclick = loadTrial;
     document.getElementById("replayBtn").onclick = loadTrial;
     document.getElementById("soundBtn").onclick = (e) => { soundOn = !soundOn; e.target.textContent = soundOn ? "🔊" : "🔇"; };
@@ -564,13 +660,16 @@
     });
     window.addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
+    syncBestScoreUI();
     loadTrial();
     let prev = performance.now();
     (function animate(now) {
       requestAnimationFrame(animate);
       const dt = Math.min((now - prev) / 1000, 0.05); prev = now;
 
-      if (!gameOver) {
+      if (!started) {
+        orbit.yaw += dt * 0.16;
+      } else if (!gameOver) {
         timeLeft -= dt;
         if (timeLeft <= 0) {
           timeLeft = 0;
