@@ -155,8 +155,7 @@
       <div class="home-best">MEILLEUR SCORE : <span id="bestScore">0</span></div>
       <div class="home-rules">
         Départ <b>2:30</b> · Combinaison = <b>+0.1s × dé</b><br />
-        Roulage <b>avec rotation</b> · Saut sur dé fixe<br />
-        Montée lente du sol · Descente douce · Pop <b>1–4s</b>
+        Dé actif protégé · Descente douce · Pop <b>1–4s</b> un par un
       </div>
       <button id="startBtn">STAR</button>
     </div>
@@ -184,8 +183,9 @@
     const START_TIME = 150;
     const SPAWN_MIN = 1.0;
     const SPAWN_MAX = 4.0;
-    const RISE_DURATION = 0.78;   // montée lente depuis sous le plateau
-    const SINK_DURATION = 1.55;   // descente douce sur combinaison
+    const SPAWN_STEP_DELAY = 0.38; // délai entre chaque dé qui monte un par un
+    const RISE_DURATION = 0.78;
+    const SINK_DURATION = 1.55;
     const BEST_KEY = "echec_dice_best_score";
 
     let audioCtx = null, soundOn = true;
@@ -348,7 +348,9 @@
       matCache.set(val, mat); return mat;
     }
 
-    const particles = [], bolts = [], sinkingDice = [], risingDice = [];
+    const particles = [], bolts = [], sinkingDice = [], risingDice = [], spawnQueue = [];
+    let spawnQueueCooldown = 0;
+
     function spawnBolt(pos) {
       const pts = [];
       for (let i = 0; i <= 7; i++) {
@@ -491,17 +493,27 @@
       for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) if (!board[r][c]) free.push([r, c]);
       return free;
     }
-    function spawnRandomDie() {
-      if (!started || gameOver) return;
+    function enqueueRandomSpawns(count) {
+      for (let i = 0; i < count; i++) spawnQueue.push(true);
+    }
+    function processSpawnQueue(dt) {
+      if (!started || gameOver || spawnQueue.length === 0) return;
+      spawnQueueCooldown -= dt;
+      if (spawnQueueCooldown > 0) return;
+      spawnQueue.shift();
+      spawnQueueCooldown = SPAWN_STEP_DELAY;
       const free = getFreeCells();
       if (free.length === 0) {
+        spawnQueue.length = 0;
         endGame("PLATEAU REMPLI");
         return;
       }
       const [r, c] = free[Math.floor(Math.random() * free.length)];
       sfxSpawn();
       spawnDie(r, c, null, true);
-      if (getFreeCells().length === 0) endGame("PLATEAU REMPLI");
+      if (getFreeCells().length === 0 && spawnQueue.length === 0) {
+        endGame("PLATEAU REMPLI");
+      }
     }
     function clearBoard() {
       for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) if (board[r]?.[c]) scene.remove(board[r][c].mesh);
@@ -509,6 +521,8 @@
       for (const s of sinkingDice) scene.remove(s.mesh);
       sinkingDice.length = 0;
       risingDice.length = 0;
+      spawnQueue.length = 0;
+      spawnQueueCooldown = 0;
     }
     function syncMarker(yOffset = 0) {
       const p = worldPos(pos.r, pos.c);
@@ -581,8 +595,9 @@
       sfxThunder(chain);
       lightningLight.intensity = 7.5;
       for (const d of diceToClear) {
+        if (d.r === pos.r && d.c === pos.c) continue; // sécurité : le dé sous le marqueur ne descend jamais
         spawnBolt(d.mesh.position);
-        sinkingDice.push({ mesh: d.mesh, startY: d.mesh.position.y, age: 0, dur: SINK_DURATION, spawnedParticles: false });
+        sinkingDice.push({ mesh: d.mesh, startY: 0, age: 0, dur: SINK_DURATION, spawnedParticles: false });
       }
     }
 
@@ -629,24 +644,21 @@
         showBanner(comboChain > 1 ? `COMBO x${comboChain}  ${bonusTxt}` : bonusTxt);
       }
 
-      if (!board[pos.r][pos.c]) {
+      if (board[pos.r][pos.c]) {
+        board[pos.r][pos.c].mesh.position.y = 0;
+        syncMarker();
+      } else {
         const next = board.flat().find(Boolean);
-        if (next) { pos = { r: next.r, c: next.c }; syncMarker(); } else spawnDie(pos.r, pos.c, buildFaces(2), false);
+        if (next) { pos = { r: next.r, c: next.c }; next.mesh.position.y = 0; syncMarker(); }
+        else spawnDie(pos.r, pos.c, buildFaces(2), false);
       }
 
       if (clearedAny && totalRemovable > 0) {
-        let added = 0;
-        for (let tries = 0; tries < 20 && added < 2; tries++) {
-          const free = getFreeCells();
-          if (free.length === 0) break;
-          const [rr, cc] = free[Math.floor(Math.random() * free.length)];
-          spawnDie(rr, cc, null, true);
-          added++;
-        }
+        enqueueRandomSpawns(2);
       }
 
       updateScoreAndRecord(score);
-      if (!gameOver && getFreeCells().length === 0) endGame("PLATEAU REMPLI");
+      if (!gameOver && getFreeCells().length === 0 && spawnQueue.length === 0) endGame("PLATEAU REMPLI");
     }
 
     async function move(dir) {
@@ -734,8 +746,9 @@
         spawnTimer -= dt;
         if (spawnTimer <= 0 && !gameOver) {
           spawnTimer = nextSpawnDelay();
-          spawnRandomDie();
+          enqueueRandomSpawns(1);
         }
+        processSpawnQueue(dt);
         updateTimerUI();
       }
 
@@ -743,7 +756,6 @@
         lightningLight.intensity = Math.max(0, lightningLight.intensity - dt * 24);
       }
 
-      // Montée lente depuis sous le plateau
       for (let i = risingDice.length - 1; i >= 0; i--) {
         const rItem = risingDice[i];
         rItem.age += dt;
@@ -756,7 +768,6 @@
         }
       }
 
-      // Descente douce sur combinaison
       for (let i = sinkingDice.length - 1; i >= 0; i--) {
         const s = sinkingDice[i];
         s.age += dt;
