@@ -155,7 +155,7 @@
       <div class="home-best">MEILLEUR SCORE : <span id="bestScore">0</span></div>
       <div class="home-rules">
         Départ <b>2:30</b> · Combinaison = <b>+0.1s × dé</b><br />
-        Tous les dés descendent · Pop <b>1–4s</b> un par un
+        Descente & montée très lentes · Remonte sur place
       </div>
       <button id="startBtn">STAR</button>
     </div>
@@ -183,9 +183,9 @@
     const START_TIME = 150;
     const SPAWN_MIN = 1.0;
     const SPAWN_MAX = 4.0;
-    const SPAWN_STEP_DELAY = 0.38;
-    const RISE_DURATION = 0.78;
-    const SINK_DURATION = 1.55;
+    const RESURFACE_DELAY = 1.1;  // pause en bas avant de remonter sur place
+    const RISE_DURATION = 2.6;      // montée très lente depuis sous le plateau
+    const SINK_DURATION = 3.2;      // descente très lente sur combinaison
     const BEST_KEY = "echec_dice_best_score";
 
     let audioCtx = null, soundOn = true;
@@ -209,7 +209,7 @@
     const sfxJump = () => playTone(320, 560, 0.09, "sine", 0.1);
     const sfxRoll = () => playTone(210, 120, 0.12, "square", 0.06);
     const sfxSink = () => playTone(420, 140, 0.18, "triangle", 0.11);
-    const sfxSpawn = () => playTone(440, 620, 0.12, "sine", 0.06);
+    const sfxSpawn = () => playTone(440, 620, 0.14, "sine", 0.06);
     const sfxStart = () => playTone(440, 880, 0.14, "triangle", 0.13);
     const sfxThunder = (c = 1) => {
       playTone(120 + c * 25, 45, 0.36, "sawtooth", 0.15);
@@ -348,8 +348,7 @@
       matCache.set(val, mat); return mat;
     }
 
-    const particles = [], bolts = [], sinkingDice = [], risingDice = [], spawnQueue = [];
-    let spawnQueueCooldown = 0;
+    const particles = [], bolts = [], sinkingDice = [], risingDice = [];
 
     function spawnBolt(pos) {
       const pts = [];
@@ -479,12 +478,12 @@
       mesh.castShadow = true; mesh.receiveShadow = true;
       const targetPos = worldPos(r, c);
       mesh.position.copy(targetPos);
-      if (riseFromGround) mesh.position.y = -1.35;
+      if (riseFromGround) mesh.position.y = -1.55;
       addOutline(mesh, 1.045); scene.add(mesh);
-      const die = { r, c, faces: faces || buildFaces(1 + Math.floor(Math.random() * 6)), mesh };
+      const die = { r, c, faces: faces || buildFaces(1 + Math.floor(Math.random() * 6)), mesh, sinking: false };
       applyDieMats(die); board[r][c] = die;
       if (riseFromGround) {
-        risingDice.push({ mesh, startY: -1.35, targetY: 0, age: 0, dur: RISE_DURATION });
+        risingDice.push({ die, mesh, startY: -1.55, targetY: 0, age: 0, dur: RISE_DURATION });
       }
       return die;
     }
@@ -493,27 +492,13 @@
       for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) if (!board[r][c]) free.push([r, c]);
       return free;
     }
-    function enqueueRandomSpawns(count) {
-      for (let i = 0; i < count; i++) spawnQueue.push(true);
-    }
-    function processSpawnQueue(dt) {
-      if (!started || gameOver || spawnQueue.length === 0) return;
-      spawnQueueCooldown -= dt;
-      if (spawnQueueCooldown > 0) return;
-      spawnQueue.shift();
-      spawnQueueCooldown = SPAWN_STEP_DELAY;
+    function spawnRandomDie() {
+      if (!started || gameOver) return;
       const free = getFreeCells();
-      if (free.length === 0) {
-        spawnQueue.length = 0;
-        endGame("PLATEAU REMPLI");
-        return;
-      }
+      if (free.length === 0) return;
       const [r, c] = free[Math.floor(Math.random() * free.length)];
       sfxSpawn();
       spawnDie(r, c, null, true);
-      if (getFreeCells().length === 0 && spawnQueue.length === 0) {
-        endGame("PLATEAU REMPLI");
-      }
     }
     function clearBoard() {
       for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) if (board[r]?.[c]) scene.remove(board[r][c].mesh);
@@ -521,8 +506,6 @@
       for (const s of sinkingDice) scene.remove(s.mesh);
       sinkingDice.length = 0;
       risingDice.length = 0;
-      spawnQueue.length = 0;
-      spawnQueueCooldown = 0;
     }
     function syncMarker(yOffset = 0) {
       const p = worldPos(pos.r, pos.c);
@@ -595,15 +578,20 @@
       sfxThunder(chain);
       lightningLight.intensity = 7.5;
       for (const d of diceToClear) {
+        if (d.sinking) continue;
+        d.sinking = true;
         const isActive = (d.r === pos.r && d.c === pos.c);
         spawnBolt(d.mesh.position);
         sinkingDice.push({
+          die: d,
           mesh: d.mesh,
           r: d.r,
           c: d.c,
           startY: d.mesh.position.y,
           age: 0,
           dur: SINK_DURATION,
+          waitTimer: RESURFACE_DELAY,
+          phase: "sinking",
           spawnedParticles: false,
           followMarker: isActive
         });
@@ -611,23 +599,24 @@
     }
 
     async function checkMatches() {
-      let clearedAny = false, timeBonus = 0, totalRemovable = 0;
+      let timeBonus = 0, totalRemovable = 0;
       const seen = Array.from({ length: SIZE }, () => Array(SIZE).fill(false));
       const toClear = [];
 
       for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
-        const d = board[r][c]; if (!d || seen[r][c]) continue;
+        const d = board[r][c]; if (!d || d.sinking || seen[r][c]) continue;
         const val = d.faces.top, q = [[r, c]], grp = []; seen[r][c] = true;
         while (q.length) {
           const [rr, cc] = q.pop(); grp.push(board[rr][cc]);
           for (const [dr, dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
             const nr = rr + dr, nc = cc + dc;
-            if (nr>=0 && nr<SIZE && nc>=0 && nc<SIZE && !seen[nr][nc] && board[nr][nc] && board[nr][nc].faces.top === val) { seen[nr][nc] = true; q.push([nr, nc]); }
+            if (nr>=0 && nr<SIZE && nc>=0 && nc<SIZE && !seen[nr][nc] && board[nr][nc] && !board[nr][nc].sinking && board[nr][nc].faces.top === val) {
+              seen[nr][nc] = true; q.push([nr, nc]);
+            }
           }
         }
         const needed = val === 1 ? 2 : val;
         if (grp.length >= needed) {
-          // Tous les dés du groupe descendent, y compris celui sous le point rouge
           comboChain = sinkingDice.length > 0 ? comboChain + 1 : 1;
           score += val * grp.length * comboChain * 20;
           timeBonus += val * 0.1;
@@ -637,11 +626,6 @@
       }
 
       if (!toClear.length) return;
-      clearedAny = true;
-
-      for (const d of toClear) {
-        if (board[d.r]?.[d.c] === d) board[d.r][d.c] = null;
-      }
       startSlowSinkWithLightning(toClear, comboChain);
 
       if (timeBonus > 0) {
@@ -651,12 +635,7 @@
         showBanner(comboChain > 1 ? `COMBO x${comboChain}  ${bonusTxt}` : bonusTxt);
       }
 
-      if (clearedAny && totalRemovable > 0) {
-        enqueueRandomSpawns(2);
-      }
-
       updateScoreAndRecord(score);
-      if (!gameOver && getFreeCells().length === 0 && spawnQueue.length === 0) endGame("PLATEAU REMPLI");
     }
 
     async function move(dir) {
@@ -665,7 +644,8 @@
       const nr = pos.r + delta[0], nc = pos.c + delta[1];
       if (nr < 0 || nr >= SIZE || nc < 0 || nc >= SIZE) return;
       const currentDie = board[pos.r][pos.c], nextDie = board[nr][nc];
-      if (!currentDie) return;
+      if (!currentDie || currentDie.sinking) return;
+      if (nextDie && nextDie.sinking) return; // on attend que le dé remonte sur place
       busy = true;
       if (nextDie) {
         pos = { r: nr, c: nc };
@@ -744,9 +724,8 @@
         spawnTimer -= dt;
         if (spawnTimer <= 0 && !gameOver) {
           spawnTimer = nextSpawnDelay();
-          enqueueRandomSpawns(1);
+          spawnRandomDie();
         }
-        processSpawnQueue(dt);
         updateTimerUI();
       }
 
@@ -758,36 +737,58 @@
         const rItem = risingDice[i];
         rItem.age += dt;
         const p = Math.min(rItem.age / rItem.dur, 1);
-        const easeOut = 1 - Math.pow(1 - p, 2.5);
+        const easeOut = 1 - Math.pow(1 - p, 2.2);
         rItem.mesh.position.y = rItem.startY + (rItem.targetY - rItem.startY) * easeOut;
+        if (rItem.followMarker && pos.r === rItem.r && pos.c === rItem.c) {
+          activeMarker.position.set(rItem.mesh.position.x, rItem.mesh.position.y + 0.56, rItem.mesh.position.z);
+        }
         if (p >= 1) {
           rItem.mesh.position.y = rItem.targetY;
+          if (rItem.die) rItem.die.sinking = false;
+          if (rItem.followMarker && pos.r === rItem.r && pos.c === rItem.c) syncMarker();
           risingDice.splice(i, 1);
         }
       }
 
       for (let i = sinkingDice.length - 1; i >= 0; i--) {
         const s = sinkingDice[i];
-        s.age += dt;
-        const p = Math.min(s.age / s.dur, 1);
-        const easeIn = p * p;
-        s.mesh.position.y = s.startY - easeIn * 1.55;
-        if (s.followMarker && pos.r === s.r && pos.c === s.c) {
-          activeMarker.position.set(s.mesh.position.x, s.mesh.position.y + 0.56, s.mesh.position.z);
-        }
-        if (p >= 0.9 && !s.spawnedParticles) {
-          s.spawnedParticles = true;
-          spawnParticles(s.mesh.position);
-        }
-        if (p >= 1) {
-          scene.remove(s.mesh);
-          sinkingDice.splice(i, 1);
-          if (s.followMarker && pos.r === s.r && pos.c === s.c && !board[pos.r][pos.c]) {
-            const next = board.flat().find(Boolean);
-            if (next) { pos = { r: next.r, c: next.c }; syncMarker(); }
-            else spawnDie(pos.r, pos.c, buildFaces(2), false);
+        if (s.phase === "sinking") {
+          s.age += dt;
+          const p = Math.min(s.age / s.dur, 1);
+          const easeIn = p * p;
+          s.mesh.position.y = s.startY - easeIn * 1.55;
+          if (s.followMarker && pos.r === s.r && pos.c === s.c) {
+            activeMarker.position.set(s.mesh.position.x, s.mesh.position.y + 0.56, s.mesh.position.z);
           }
-          if (sinkingDice.length === 0) comboChain = 0;
+          if (p >= 0.92 && !s.spawnedParticles) {
+            s.spawnedParticles = true;
+            spawnParticles(s.mesh.position);
+          }
+          if (p >= 1) {
+            s.phase = "waiting";
+            s.mesh.position.y = -1.55;
+          }
+        } else {
+          s.waitTimer -= dt;
+          if (s.waitTimer <= 0) {
+            // Remonte lentement sur la même case avec une nouvelle face
+            s.die.faces = buildFaces(1 + Math.floor(Math.random() * 6));
+            applyDieMats(s.die);
+            sfxSpawn();
+            risingDice.push({
+              die: s.die,
+              mesh: s.mesh,
+              r: s.r,
+              c: s.c,
+              startY: -1.55,
+              targetY: 0,
+              age: 0,
+              dur: RISE_DURATION,
+              followMarker: s.followMarker
+            });
+            sinkingDice.splice(i, 1);
+            if (sinkingDice.length === 0) comboChain = 0;
+          }
         }
       }
 
