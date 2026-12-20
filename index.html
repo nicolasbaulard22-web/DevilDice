@@ -90,7 +90,7 @@
         <button id="resetBtn">Reset</button>
       </div>
     </div>
-    <div id="targetBadge">Règle : 1×1 · 2×2 · 3×3 · N×N</div>
+    <div id="targetBadge">Règle : 1×2 · 2×2 · 3×3 · N×N</div>
   </div>
   <div id="banner">CLEAR!</div>
   <div id="hint">1 doigt : bouger/rouler · 2 doigts : tourner & zoomer</div>
@@ -103,7 +103,6 @@
     const OFFSET = ((SIZE - 1) * STEP_SIZE) / 2;
     const OPP = { 1: 6, 6: 1, 2: 5, 5: 2, 3: 4, 4: 3 };
 
-    // ---------- AUDIO ----------
     let audioCtx = null, soundOn = true;
     function ensureAudio() {
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -131,7 +130,6 @@
     };
     const sfxAgain = () => playTone(220, 95, 0.35, "sawtooth", 0.11);
 
-    // ---------- SCÈNE & LUMIÈRES ----------
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x070913);
     scene.fog = new THREE.FogExp2(0x090d1f, 0.028);
@@ -220,7 +218,6 @@
       crystals.push(m);
     }
 
-    // ---------- GARDIEN NÉON ----------
     function buildGuardian() {
       const g = new THREE.Group();
       const armor = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.45, roughness: 0.25 });
@@ -260,7 +257,6 @@
     const guardian = buildGuardian();
     scene.add(guardian);
 
-    // ---------- TEXTURES DES DÉS ----------
     const faceColors = { 1: "#f8fafc", 2: "#38bdf8", 3: "#34d399", 4: "#facc15", 5: "#fb923c", 6: "#f43f5e" };
     const pipMap = {
       1: [[0.5, 0.5]],
@@ -305,11 +301,10 @@
       shake = 0.22;
     }
 
-    // ---------- NIVEAUX PUZZLE ----------
     const PUZZLE_LEVELS = [
       {
         steps: 2,
-        target: "Cible : 1×1 ou 2×2",
+        target: "Cible : 2×2",
         start: [2, 2],
         dice: [
           { r: 2, c: 2, top: 2, south: 1 },
@@ -443,7 +438,7 @@
           if (r === 2 && c === 2) continue;
           if (Math.random() < 0.34) spawnDie(r, c);
         }
-        targetBadge.textContent = "Règle : 1×1 · 2×2 · 3×3 · N×N";
+        targetBadge.textContent = "Règle : 1×2 · 2×2 · 3×3 · N×N";
       }
       syncGuardian("down");
       updateHud();
@@ -532,8 +527,8 @@
               }
             }
           }
-          // Règle Devil Dice : 1 s'enfonce dès qu'il est posé/relié ; N (2..6) disparaît dès groupe >= N
-          if (grp.length >= val) {
+          const needed = val === 1 ? 2 : val;
+          if (grp.length === needed) {
             score += val * grp.length * chain * 20;
             toClear.push(...grp);
           }
@@ -616,7 +611,6 @@
       busy = false;
     }
 
-    // ---------- CONTRÔLES ----------
     const pointers = new Map();
     let swipeStart = null, lastTwoCenter = null, lastPinchDist = null;
 
@@ -722,9 +716,3 @@
       }
 
       if (shake > 0) shake = Math.max(0, shake - dt * 1.2);
-      updateCamera();
-      renderer.render(scene, camera);
-    })(performance.now());
-  </script>
-</body>
-</html>
