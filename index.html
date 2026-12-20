@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
-  <title>Dice Guardian 3D — Trial BD</title>
+  <title>Échec Dice — Trial BD</title>
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
     html, body {
@@ -36,7 +36,7 @@
     }
     button:active { transform: translateY(2px); box-shadow: 0 1px 0 #090b10; }
     button.primary {
-      background: #22c55e;
+      background: #fde047;
       color: #090b10;
     }
     #banner {
@@ -62,7 +62,7 @@
 <body>
   <div id="hud">
     <div class="panel">
-      <div class="stat">MODE <span>TRIAL</span></div>
+      <div class="stat">ÉCHEC <span>DICE</span></div>
       <div class="stat">SCORE <span id="score">0</span></div>
     </div>
     <div class="actions">
@@ -111,9 +111,9 @@
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x161c28);
-    scene.fog = new THREE.FogExp2(0x161c28, 0.022);
+    scene.fog = new THREE.FogExp2(0x161c28, 0.02);
 
-    const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 140);
+    const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 150);
     const orbit = { yaw: 0.48, pitch: 0.72, dist: 12.6, minDist: 6.2, maxDist: 22.0 };
     let shake = 0;
 
@@ -158,7 +158,7 @@
     }
 
     scene.add(new THREE.HemisphereLight(0xe2e8f0, 0x293241, 1.2));
-    const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.3);
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.32);
     dirLight.position.set(8, 16, 9);
     dirLight.castShadow = true;
     dirLight.shadow.mapSize.set(1024, 1024);
@@ -168,25 +168,128 @@
     lightningLight.position.set(0, 6, 0);
     scene.add(lightningLight);
 
-    // Fond 3D rotatif : anneau de ruines/piliers BD + boussole céleste
+    // Fabrique de pièces d'échecs BD (Tour, Fou, Cavalier, Reine, Roi)
+    function makeChessBase(material, scale = 1) {
+      const pts = [
+        new THREE.Vector2(0.0, 0.0),
+        new THREE.Vector2(0.46 * scale, 0.0),
+        new THREE.Vector2(0.46 * scale, 0.12 * scale),
+        new THREE.Vector2(0.36 * scale, 0.22 * scale),
+        new THREE.Vector2(0.28 * scale, 0.34 * scale),
+        new THREE.Vector2(0.22 * scale, 0.78 * scale),
+        new THREE.Vector2(0.32 * scale, 0.9 * scale),
+        new THREE.Vector2(0.0, 0.9 * scale)
+      ];
+      const geo = new THREE.LatheGeometry(pts, 18);
+      const mesh = new THREE.Mesh(geo, material);
+      addOutline(mesh, 1.06);
+      return mesh;
+    }
+
+    function buildChessPiece(type, isDark = false, scale = 1) {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshToonMaterial({
+        color: isDark ? 0x2c3442 : 0xe5e7eb,
+        gradientMap: toonGradient
+      });
+      const accentMat = new THREE.MeshToonMaterial({
+        color: 0xfacc15,
+        gradientMap: toonGradient
+      });
+
+      if (type === "rook") {
+        const body = makeChessBase(mat, scale);
+        g.add(body);
+        const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.34 * scale, 0.34 * scale, 0.24 * scale, 12), mat);
+        crown.position.y = 1.0 * scale;
+        addOutline(crown, 1.06);
+        g.add(crown);
+      } else if (type === "bishop") {
+        const body = makeChessBase(mat, scale);
+        g.add(body);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.26 * scale, 14, 12), mat);
+        head.scale.set(0.95, 1.35, 0.95);
+        head.position.y = 1.08 * scale;
+        addOutline(head, 1.07);
+        g.add(head);
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(0.09 * scale, 10, 10), accentMat);
+        tip.position.y = 1.44 * scale;
+        g.add(tip);
+      } else if (type === "knight") {
+        const pts = [
+          new THREE.Vector2(0.0, 0.0),
+          new THREE.Vector2(0.45 * scale, 0.0),
+          new THREE.Vector2(0.45 * scale, 0.14 * scale),
+          new THREE.Vector2(0.32 * scale, 0.28 * scale),
+          new THREE.Vector2(0.26 * scale, 0.62 * scale),
+          new THREE.Vector2(0.0, 0.62 * scale)
+        ];
+        const base = new THREE.Mesh(new THREE.LatheGeometry(pts, 16), mat);
+        addOutline(base, 1.06);
+        g.add(base);
+
+        const neck = new THREE.Mesh(new THREE.BoxGeometry(0.28 * scale, 0.44 * scale, 0.36 * scale), mat);
+        neck.position.set(0, 0.72 * scale, 0.04 * scale);
+        neck.rotation.x = 0.28;
+        addOutline(neck, 1.08);
+        g.add(neck);
+
+        const snout = new THREE.Mesh(new THREE.BoxGeometry(0.24 * scale, 0.22 * scale, 0.42 * scale), mat);
+        snout.position.set(0, 0.88 * scale, 0.22 * scale);
+        snout.rotation.x = -0.25;
+        addOutline(snout, 1.08);
+        g.add(snout);
+
+        const earL = new THREE.Mesh(new THREE.ConeGeometry(0.07 * scale, 0.2 * scale, 6), accentMat);
+        earL.position.set(-0.09 * scale, 1.08 * scale, -0.02 * scale);
+        const earR = earL.clone();
+        earR.position.x = 0.09 * scale;
+        g.add(earL, earR);
+      } else if (type === "queen") {
+        const body = makeChessBase(mat, scale);
+        g.add(body);
+        const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.36 * scale, 0.24 * scale, 0.34 * scale, 12), mat);
+        crown.position.y = 1.04 * scale;
+        addOutline(crown, 1.06);
+        g.add(crown);
+        const orb = new THREE.Mesh(new THREE.SphereGeometry(0.13 * scale, 12, 12), accentMat);
+        orb.position.y = 1.32 * scale;
+        g.add(orb);
+      } else {
+        // king
+        const body = makeChessBase(mat, scale);
+        g.add(body);
+        const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.32 * scale, 0.24 * scale, 0.36 * scale, 12), mat);
+        crown.position.y = 1.05 * scale;
+        addOutline(crown, 1.06);
+        g.add(crown);
+        const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.1 * scale, 0.34 * scale, 0.1 * scale), accentMat);
+        vBar.position.y = 1.36 * scale;
+        const hBar = new THREE.Mesh(new THREE.BoxGeometry(0.28 * scale, 0.1 * scale, 0.1 * scale), accentMat);
+        hBar.position.y = 1.42 * scale;
+        g.add(vBar, hBar);
+      }
+
+      return g;
+    }
+
+    // Arrière-plan 3D rotatif : grosses pièces d'échecs + anneaux
     const backdropGroup = new THREE.Group();
     scene.add(backdropGroup);
 
-    const pillarMat = new THREE.MeshToonMaterial({ color: 0x262e3d, gradientMap: toonGradient });
-    const pillarCount = 12;
-    const ringRadius = 15.5;
-    for (let i = 0; i < pillarCount; i++) {
-      const angle = (i / pillarCount) * Math.PI * 2;
-      const h = 1.4 + (i % 3) * 1.1;
-      const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.25, h, 1.25), pillarMat);
-      pillar.position.set(
-        Math.cos(angle) * ringRadius,
-        -2.6 + h / 2,
-        Math.sin(angle) * ringRadius
-      );
-      pillar.rotation.y = -angle;
-      addOutline(pillar, 1.07);
-      backdropGroup.add(pillar);
+    const pieceTypes = ["rook", "knight", "bishop", "queen", "king", "knight"];
+    const bgPieces = [];
+    const ringRadius = 15.8;
+    for (let i = 0; i < 12; i++) {
+      const angle = (i / 12) * Math.PI * 2;
+      const type = pieceTypes[i % pieceTypes.length];
+      const isDark = i % 2 === 1;
+      const scale = 2.0 + (i % 3) * 0.45;
+      const piece = buildChessPiece(type, isDark, scale);
+      piece.position.set(Math.cos(angle) * ringRadius, -3.2, Math.sin(angle) * ringRadius);
+      piece.rotation.y = -angle + Math.PI / 2;
+      backdropGroup.add(piece);
+      bgPieces.push({ mesh: piece, baseY: -3.2, phase: i * 0.7 });
     }
 
     const compassRing = new THREE.Mesh(
@@ -198,29 +301,14 @@
     backdropGroup.add(compassRing);
 
     const outerRing = new THREE.Mesh(
-      new THREE.RingGeometry(18.6, 18.95, 64),
+      new THREE.RingGeometry(19.0, 19.35, 64),
       new THREE.MeshBasicMaterial({ color: 0x334155, side: THREE.DoubleSide, transparent: true, opacity: 0.4 })
     );
     outerRing.rotation.x = -Math.PI / 2;
-    outerRing.position.y = -2.8;
+    outerRing.position.y = -2.9;
     backdropGroup.add(outerRing);
 
-    // Petits cubes flottants en arrière-plan (profondeur 3D)
-    const bgCubes = [];
-    const bgCubeGeo = new THREE.BoxGeometry(0.65, 0.65, 0.65);
-    const bgCubeMat = new THREE.MeshToonMaterial({ color: 0x334155, gradientMap: toonGradient });
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * Math.PI * 2;
-      const r = 10.5 + (i % 3) * 3.8;
-      const m = new THREE.Mesh(bgCubeGeo, bgCubeMat);
-      m.position.set(Math.cos(a) * r, -1.8 + (i % 4) * 1.4, Math.sin(a) * r);
-      m.rotation.set(i * 0.4, i * 0.7, 0);
-      addOutline(m, 1.09);
-      backdropGroup.add(m);
-      bgCubes.push({ mesh: m, baseY: m.position.y, phase: i * 0.8 });
-    }
-
-    // Texture pierre matte avec micro-grain
+    // Texture pierre matte avec micro-grain pour le damier
     function makeStoneTex(baseHex) {
       const c = document.createElement("canvas");
       c.width = 256; c.height = 256;
@@ -316,82 +404,12 @@
       }
     }
 
-    const crystals = [];
-    const crMat = new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap: toonGradient });
-    for (const [cx, cz] of [
-      [-arenaW / 2 - 1.2, -arenaW / 2 - 1.2],
-      [ arenaW / 2 + 1.2, -arenaW / 2 - 1.2],
-      [-arenaW / 2 - 1.2,  arenaW / 2 + 1.2],
-      [ arenaW / 2 + 1.2,  arenaW / 2 + 1.2]
-    ]) {
-      const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), crMat);
-      m.position.set(cx, 1.2, cz);
-      addOutline(m, 1.14);
-      scene.add(m);
-      crystals.push(m);
-    }
-
-    function buildCartoonMonster() {
-      const g = new THREE.Group();
-      const bodyMat = new THREE.MeshToonMaterial({ color: 0x22c55e, gradientMap: toonGradient });
-      const bellyMat = new THREE.MeshToonMaterial({ color: 0x86efac, gradientMap: toonGradient });
-      const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-      const pupilMat = new THREE.MeshBasicMaterial({ color: 0x090b10 });
-      const hornMat = new THREE.MeshToonMaterial({ color: 0xf97316, gradientMap: toonGradient });
-
-      const body = new THREE.Mesh(new THREE.SphereGeometry(0.36, 16, 14), bodyMat);
-      body.scale.set(1.05, 0.95, 0.95);
-      body.position.y = 0.36;
-      body.castShadow = true;
-      addOutline(body, 1.1);
-      g.add(body);
-
-      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), bellyMat);
-      belly.scale.set(1, 0.85, 0.5);
-      belly.position.set(0, 0.28, 0.26);
-      g.add(belly);
-
-      const eyeSocket = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), eyeWhiteMat);
-      eyeSocket.position.set(0, 0.56, 0.26);
-      addOutline(eyeSocket, 1.14);
-      g.add(eyeSocket);
-
-      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), pupilMat);
-      pupil.position.set(0, 0.56, 0.4);
-      g.add(pupil);
-
-      const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.05, 0.06), pupilMat);
-      mouth.position.set(0, 0.38, 0.34);
-      g.add(mouth);
-
-      const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.24, 8), bodyMat);
-      stalk.position.set(0, 0.78, -0.02);
-      stalk.rotation.x = -0.25;
-      addOutline(stalk, 1.16);
-      g.add(stalk);
-
-      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), hornMat);
-      tip.position.set(0, 0.91, -0.06);
-      addOutline(tip, 1.14);
-      g.add(tip);
-
-      const armGeo = new THREE.SphereGeometry(0.11, 10, 10);
-      const armL = new THREE.Mesh(armGeo, bodyMat);
-      armL.position.set(-0.38, 0.38, 0.06);
-      addOutline(armL, 1.15);
-      const armR = new THREE.Mesh(armGeo, bodyMat);
-      armR.position.set(0.38, 0.38, 0.06);
-      addOutline(armR, 1.15);
-      g.userData.armL = armL;
-      g.userData.armR = armR;
-      g.add(armL, armR);
-
-      return g;
-    }
-
-    const guardian = buildCartoonMonster();
+    // Pièce d'échecs joueur (Cavalier BD)
+    const guardian = buildChessPiece("knight", false, 0.78);
+    guardian.traverse((obj) => { if (obj.isMesh) obj.castShadow = true; });
     scene.add(guardian);
 
+    // Géométrie de dé aux bords arrondis
     function makeRoundedDieGeo(size = 0.98, segments = 6, roundness = 0.22) {
       const geo = new THREE.BoxGeometry(size, size, size, segments, segments, segments);
       const posAttr = geo.attributes.position;
@@ -552,6 +570,7 @@
     function syncGuardian(dir) {
       const p = worldPos(pos.r, pos.c);
       guardian.position.set(p.x, 0.49, p.z);
+      guardian.rotation.x = 0;
       if (dir === "up") guardian.rotation.y = Math.PI;
       if (dir === "down") guardian.rotation.y = 0;
       if (dir === "left") guardian.rotation.y = -Math.PI / 2;
@@ -576,19 +595,14 @@
       return new Promise((resolve) => {
         sfxJump();
         const pFrom = worldPos(fromR, fromC), pTo = worldPos(toR, toC);
-        const t0 = performance.now(), dur = 160;
+        const t0 = performance.now(), dur = 165;
         function frame(now) {
           const p = Math.min((now - t0) / dur, 1);
           guardian.position.lerpVectors(pFrom, pTo, p);
-          guardian.position.y = 0.49 + Math.sin(p * Math.PI) * 0.72;
-          guardian.userData.armL.position.y = 0.38 + Math.sin(p * Math.PI) * 0.25;
-          guardian.userData.armR.position.y = 0.38 + Math.sin(p * Math.PI) * 0.25;
+          guardian.position.y = 0.49 + Math.sin(p * Math.PI) * 0.78;
+          guardian.rotation.x = Math.sin(p * Math.PI) * 0.32;
           if (p < 1) requestAnimationFrame(frame);
-          else {
-            guardian.userData.armL.position.y = 0.38;
-            guardian.userData.armR.position.y = 0.38;
-            syncGuardian(dir); resolve();
-          }
+          else { syncGuardian(dir); resolve(); }
         }
         requestAnimationFrame(frame);
       });
@@ -600,7 +614,7 @@
         const axis = (dir === "up" || dir === "down") ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
         const sign = (dir === "up" || dir === "left") ? -1 : 1;
         const pFrom = worldPos(fromR, fromC), pTo = worldPos(toR, toC);
-        const t0 = performance.now(), dur = 190;
+        const t0 = performance.now(), dur = 195;
         function frame(now) {
           const p = Math.min((now - t0) / dur, 1);
           die.mesh.position.lerpVectors(pFrom, pTo, p);
@@ -608,6 +622,7 @@
           die.mesh.rotation.set(0, 0, 0);
           die.mesh.rotateOnWorldAxis(axis, p * Math.PI * 0.5 * sign);
           guardian.position.set(die.mesh.position.x, die.mesh.position.y + 0.49, die.mesh.position.z);
+          guardian.rotation.x = Math.sin(p * Math.PI) * 0.18;
           if (p < 1) requestAnimationFrame(frame);
           else {
             die.mesh.position.copy(pTo);
@@ -824,24 +839,14 @@
       const dt = Math.min((now - prev) / 1000, 0.05);
       prev = now;
 
-      // Rotation lente du décor 3D autour du plateau
       backdropGroup.rotation.y += dt * 0.05;
       compassRing.rotation.z -= dt * 0.12;
-      bgCubes.forEach((c) => {
-        c.mesh.rotation.x += dt * 0.5;
-        c.mesh.rotation.y += dt * 0.7;
-        c.mesh.position.y = c.baseY + Math.sin(now * 0.0018 + c.phase) * 0.35;
-      });
-
-      crystals.forEach((cr, i) => {
-        cr.rotation.y += dt * 1.3;
-        cr.position.y = 1.2 + Math.sin(now * 0.002 + i) * 0.25;
+      bgPieces.forEach((p) => {
+        p.mesh.position.y = p.baseY + Math.sin(now * 0.0016 + p.phase) * 0.25;
       });
 
       if (!busy) {
-        guardian.scale.set(1 + Math.sin(now * 0.006) * 0.04, 1 - Math.sin(now * 0.006) * 0.04, 1);
-      } else {
-        guardian.scale.set(1, 1, 1);
+        guardian.position.y = 0.49 + Math.sin(now * 0.005) * 0.035;
       }
 
       for (let i = bolts.length - 1; i >= 0; i--) {
