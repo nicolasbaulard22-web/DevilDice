@@ -26,6 +26,7 @@
       font-weight: 900; font-size: 0.82rem; letter-spacing: 0.02em;
     }
     .stat span { color: #fde047; font-variant-numeric: tabular-nums; }
+    #timer.low { color: #ff4d4d; }
     .actions { display: flex; flex-wrap: wrap; gap: 5px; pointer-events: auto; }
     button {
       background: #2d3442;
@@ -46,6 +47,18 @@
       transition: opacity 0.2s ease, transform 0.2s ease;
     }
     #banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1.05); }
+    #gameOver {
+      position: fixed; inset: 0; z-index: 20;
+      background: rgba(10, 14, 22, 0.82);
+      display: none; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+    }
+    #gameOver.show { display: flex; }
+    #gameOver .card {
+      background: #1a202c; border: 3px solid #090b10; box-shadow: 0 8px 0 #090b10;
+      border-radius: 18px; padding: 26px 34px; text-align: center;
+    }
+    #gameOver h2 { margin: 0 0 8px; font-size: 1.6rem; color: #fde047; }
+    #gameOver p { margin: 0 0 18px; font-size: 1.05rem; font-weight: 800; }
     #hint {
       position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
       z-index: 10; pointer-events: none;
@@ -60,6 +73,7 @@
     <div class="panel">
       <div class="stat">ÉCHEC <span>DICE</span></div>
       <div class="stat">SCORE <span id="score">0</span></div>
+      <div class="stat">TEMPS <span id="timer">2:30</span></div>
     </div>
     <div class="actions">
       <button id="zoomOutBtn">−</button>
@@ -69,6 +83,13 @@
     </div>
   </div>
   <div id="banner">COMBO!</div>
+  <div id="gameOver">
+    <div class="card">
+      <h2>TEMPS ÉCOULÉ</h2>
+      <p>Score final : <span id="finalScore">0</span></p>
+      <button id="replayBtn" class="primary">Rejouer</button>
+    </div>
+  </div>
   <div id="hint">1 doigt : bouger/rouler · 2 doigts : tourner & zoomer</div>
 
   <script type="module">
@@ -78,6 +99,7 @@
     const STEP_SIZE = 1.18;
     const OFFSET = ((SIZE - 1) * STEP_SIZE) / 2;
     const OPP = { 1: 6, 6: 1, 2: 5, 5: 2, 3: 4, 4: 3 };
+    const START_TIME = 150; // 2:30
 
     let audioCtx = null, soundOn = true;
     function ensureAudio() {
@@ -263,8 +285,31 @@
     }
 
     let board = [], pos = { r: 2, c: 2 }, score = 0, busy = false;
-    const scoreEl = document.getElementById("score"), bannerEl = document.getElementById("banner");
-    function showBanner(text) { bannerEl.textContent = text; bannerEl.classList.add("show"); setTimeout(() => bannerEl.classList.remove("show"), 1050); }
+    let timeLeft = START_TIME;
+    let gameOver = false;
+
+    const scoreEl = document.getElementById("score");
+    const timerEl = document.getElementById("timer");
+    const bannerEl = document.getElementById("banner");
+    const gameOverEl = document.getElementById("gameOver");
+    const finalScoreEl = document.getElementById("finalScore");
+
+    function formatTime(sec) {
+      const s = Math.max(0, Math.ceil(sec));
+      const m = Math.floor(s / 60);
+      const rem = s % 60;
+      return `${m}:${rem < 10 ? "0" : ""}${rem}`;
+    }
+    function updateTimerUI() {
+      timerEl.textContent = formatTime(timeLeft);
+      timerEl.classList.toggle("low", timeLeft <= 15);
+    }
+
+    function showBanner(text) {
+      bannerEl.textContent = text;
+      bannerEl.classList.add("show");
+      setTimeout(() => bannerEl.classList.remove("show"), 1050);
+    }
     function worldPos(r, c) { return new THREE.Vector3(c * STEP_SIZE - OFFSET, 0, r * STEP_SIZE - OFFSET); }
     function buildFaces(top = 1) {
       const bottom = OPP[top], rem = [1, 2, 3, 4, 5, 6].filter((v) => v !== top && v !== bottom);
@@ -297,7 +342,15 @@
       activeMarker.position.set(p.x, 0.56 + yOffset, p.z);
     }
     function loadTrial() {
-      clearBoard(); busy = false; score = 0; scoreEl.textContent = score; pos = { r: 2, c: 2 };
+      clearBoard();
+      busy = false;
+      gameOver = false;
+      score = 0;
+      timeLeft = START_TIME;
+      scoreEl.textContent = score;
+      updateTimerUI();
+      gameOverEl.classList.remove("show");
+      pos = { r: 2, c: 2 };
       spawnDie(2, 2, buildFaces(2));
       for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
         if (r === 2 && c === 2) continue;
@@ -355,6 +408,8 @@
       let clearedAny = false, chain = 1;
       while (true) {
         const seen = Array.from({ length: SIZE }, () => Array(SIZE).fill(false)), toClear = [];
+        let timeBonus = 0;
+
         for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
           const d = board[r][c]; if (!d || seen[r][c]) continue;
           const val = d.faces.top, q = [[r, c]], grp = []; seen[r][c] = true;
@@ -368,11 +423,20 @@
           const needed = val === 1 ? 2 : val;
           if (grp.length >= needed) {
             const removable = grp.filter((die) => !(die.r === pos.r && die.c === pos.c));
-            if (removable.length > 0) { score += val * removable.length * chain * 20; toClear.push(...removable); }
+            if (removable.length > 0) {
+              score += val * removable.length * chain * 20;
+              timeBonus += val * 10; // 1 = +10s, 2 = +20s, 3 = +30s...
+              toClear.push(...removable);
+            }
           }
         }
         if (!toClear.length) break;
-        clearedAny = true; if (chain > 1) showBanner(`CHAÎNE x${chain}!`);
+        clearedAny = true;
+        if (timeBonus > 0) {
+          timeLeft += timeBonus;
+          updateTimerUI();
+          showBanner(chain > 1 ? `CHAÎNE x${chain}  +${timeBonus}s` : `+${timeBonus}s`);
+        }
         await animateSinkWithLightning(toClear, chain);
         for (const d of toClear) { spawnParticles(d.mesh.position); scene.remove(d.mesh); if (board[d.r]?.[d.c] === d) board[d.r][d.c] = null; }
         chain++; scoreEl.textContent = score; await new Promise((r) => setTimeout(r, 150));
@@ -391,7 +455,7 @@
       scoreEl.textContent = score;
     }
     async function move(dir) {
-      if (busy) return;
+      if (busy || gameOver) return;
       const delta = { up: [-1,0], down: [1,0], left: [0,-1], right: [0,1] }[dir];
       const nr = pos.r + delta[0], nc = pos.c + delta[1];
       if (nr < 0 || nr >= SIZE || nc < 0 || nc >= SIZE) return;
@@ -441,6 +505,7 @@
     document.getElementById("zoomInBtn").onclick = () => { orbit.dist = Math.max(orbit.minDist, orbit.dist - 1.8); };
     document.getElementById("zoomOutBtn").onclick = () => { orbit.dist = Math.min(orbit.maxDist, orbit.dist + 1.8); };
     document.getElementById("resetBtn").onclick = loadTrial;
+    document.getElementById("replayBtn").onclick = loadTrial;
     document.getElementById("soundBtn").onclick = (e) => { soundOn = !soundOn; e.target.textContent = soundOn ? "🔊" : "🔇"; };
     window.addEventListener("keydown", (e) => {
       if (e.key === "ArrowUp") move("up"); if (e.key === "ArrowDown") move("down"); if (e.key === "ArrowLeft") move("left"); if (e.key === "ArrowRight") move("right");
@@ -454,6 +519,17 @@
     (function animate(now) {
       requestAnimationFrame(animate);
       const dt = Math.min((now - prev) / 1000, 0.05); prev = now;
+
+      if (!gameOver) {
+        timeLeft -= dt;
+        if (timeLeft <= 0) {
+          timeLeft = 0;
+          gameOver = true;
+          finalScoreEl.textContent = score;
+          gameOverEl.classList.add("show");
+        }
+        updateTimerUI();
+      }
 
       const pulse = 0.5 + 0.5 * Math.sin(now * 0.008);
       dotMat.opacity = 0.45 + pulse * 0.55;
