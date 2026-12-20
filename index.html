@@ -155,8 +155,8 @@
       <div class="home-best">MEILLEUR SCORE : <span id="bestScore">0</span></div>
       <div class="home-rules">
         Départ <b>2:30</b> · Combinaison = <b>+0.1s × dé</b><br />
-        Poussée <b>sans rotation</b> · Descente lente de combo<br />
-        Pop aléatoire <b>1–4s</b> · Plateau plein = <b>fin</b>
+        Roulage <b>avec rotation</b> · Saut sur dé fixe<br />
+        Montée lente du sol · Descente douce · Pop <b>1–4s</b>
       </div>
       <button id="startBtn">STAR</button>
     </div>
@@ -172,7 +172,7 @@
       <button id="replayBtn" class="primary">Rejouer</button>
     </div>
   </div>
-  <div id="hint">1 doigt : pousser/sauter · 2 doigts : tourner & zoomer</div>
+  <div id="hint">1 doigt : rouler/sauter · 2 doigts : tourner & zoomer</div>
 
   <script type="module">
     import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
@@ -184,7 +184,8 @@
     const START_TIME = 150;
     const SPAWN_MIN = 1.0;
     const SPAWN_MAX = 4.0;
-    const SINK_DURATION = 1.15; // descente lente pour laisser la fenêtre de combo
+    const RISE_DURATION = 0.78;   // montée lente depuis sous le plateau
+    const SINK_DURATION = 1.55;   // descente douce sur combinaison
     const BEST_KEY = "echec_dice_best_score";
 
     let audioCtx = null, soundOn = true;
@@ -206,9 +207,9 @@
       o.start(now); o.stop(now + dur + 0.02);
     }
     const sfxJump = () => playTone(320, 560, 0.09, "sine", 0.1);
-    const sfxPush = () => playTone(190, 145, 0.09, "triangle", 0.07);
+    const sfxRoll = () => playTone(210, 120, 0.12, "square", 0.06);
     const sfxSink = () => playTone(420, 140, 0.18, "triangle", 0.11);
-    const sfxSpawn = () => playTone(520, 740, 0.08, "sine", 0.07);
+    const sfxSpawn = () => playTone(440, 620, 0.12, "sine", 0.06);
     const sfxStart = () => playTone(440, 880, 0.14, "triangle", 0.13);
     const sfxThunder = (c = 1) => {
       playTone(120 + c * 25, 45, 0.36, "sawtooth", 0.15);
@@ -347,7 +348,7 @@
       matCache.set(val, mat); return mat;
     }
 
-    const particles = [], bolts = [], sinkingDice = [];
+    const particles = [], bolts = [], sinkingDice = [], risingDice = [];
     function spawnBolt(pos) {
       const pts = [];
       for (let i = 0; i <= 7; i++) {
@@ -368,7 +369,7 @@
         const a = Math.random() * Math.PI * 2, sp = 2.2 + Math.random() * 3.0;
         scene.add(m); particles.push({ mesh: m, vx: Math.cos(a)*sp, vy: 2.8+Math.random()*2.8, vz: Math.sin(a)*sp, life: 0.62 });
       }
-      shake = 0.34;
+      shake = 0.25;
     }
 
     function nextSpawnDelay() {
@@ -460,16 +461,30 @@
       const bottom = OPP[top], rem = [1, 2, 3, 4, 5, 6].filter((v) => v !== top && v !== bottom);
       return { top, bottom, south: rem[0], north: OPP[rem[0]], east: rem[2], west: OPP[rem[2]] };
     }
+    function rotateFaces(f, dir) {
+      const t = { ...f };
+      if (dir === "up") { f.top = t.south; f.south = t.bottom; f.bottom = t.north; f.north = t.top; }
+      if (dir === "down") { f.top = t.north; f.north = t.bottom; f.bottom = t.south; f.south = t.top; }
+      if (dir === "right") { f.top = t.west; f.west = t.bottom; f.bottom = t.east; f.east = t.top; }
+      if (dir === "left") { f.top = t.east; f.east = t.bottom; f.bottom = t.west; f.west = t.top; }
+    }
     function applyDieMats(die) {
       const f = die.faces;
       die.mesh.material = [getDieMat(f.east), getDieMat(f.west), getDieMat(f.top), getDieMat(f.bottom), getDieMat(f.south), getDieMat(f.north)];
     }
-    function spawnDie(r, c, faces) {
+    function spawnDie(r, c, faces, riseFromGround = false) {
       const mesh = new THREE.Mesh(dieGeo, []);
-      mesh.castShadow = true; mesh.receiveShadow = true; mesh.position.copy(worldPos(r, c));
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      const targetPos = worldPos(r, c);
+      mesh.position.copy(targetPos);
+      if (riseFromGround) mesh.position.y = -1.35;
       addOutline(mesh, 1.045); scene.add(mesh);
       const die = { r, c, faces: faces || buildFaces(1 + Math.floor(Math.random() * 6)), mesh };
-      applyDieMats(die); board[r][c] = die; return die;
+      applyDieMats(die); board[r][c] = die;
+      if (riseFromGround) {
+        risingDice.push({ mesh, startY: -1.35, targetY: 0, age: 0, dur: RISE_DURATION });
+      }
+      return die;
     }
     function getFreeCells() {
       const free = [];
@@ -484,26 +499,16 @@
         return;
       }
       const [r, c] = free[Math.floor(Math.random() * free.length)];
-      const die = spawnDie(r, c);
-      die.mesh.scale.setScalar(0.1);
-      const t0 = performance.now(), dur = 180;
       sfxSpawn();
-      function pop(now) {
-        const p = Math.min((now - t0) / dur, 1);
-        die.mesh.scale.setScalar(0.1 + 0.9 * (1 - Math.pow(1 - p, 3)));
-        if (p < 1) requestAnimationFrame(pop);
-        else {
-          die.mesh.scale.setScalar(1);
-          if (getFreeCells().length === 0) endGame("PLATEAU REMPLI");
-        }
-      }
-      requestAnimationFrame(pop);
+      spawnDie(r, c, null, true);
+      if (getFreeCells().length === 0) endGame("PLATEAU REMPLI");
     }
     function clearBoard() {
       for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) if (board[r]?.[c]) scene.remove(board[r][c].mesh);
       board = Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
       for (const s of sinkingDice) scene.remove(s.mesh);
       sinkingDice.length = 0;
+      risingDice.length = 0;
     }
     function syncMarker(yOffset = 0) {
       const p = worldPos(pos.r, pos.c);
@@ -523,10 +528,10 @@
       updateTimerUI();
       gameOverEl.classList.remove("show");
       pos = { r: 2, c: 2 };
-      spawnDie(2, 2, buildFaces(2));
+      spawnDie(2, 2, buildFaces(2), false);
       for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
         if (r === 2 && c === 2) continue;
-        if (Math.random() < 0.34) spawnDie(r, c);
+        if (Math.random() < 0.34) spawnDie(r, c, null, false);
       }
       syncMarker();
     }
@@ -552,19 +557,20 @@
       });
     }
 
-    // Poussée sans rotation (style Devil Dice) : le dé glisse en gardant sa face du dessus
-    function animatePushWithoutRotation(die, fromR, fromC, toR, toC) {
+    function animateRollWithMarker(die, fromR, fromC, toR, toC, dir) {
       return new Promise((resolve) => {
-        sfxPush();
-        const pFrom = worldPos(fromR, fromC), pTo = worldPos(toR, toC), t0 = performance.now(), dur = 165;
-        die.mesh.rotation.set(0, 0, 0);
+        sfxRoll();
+        const axis = (dir === "up" || dir === "down") ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
+        const sign = (dir === "up" || dir === "left") ? -1 : 1;
+        const pFrom = worldPos(fromR, fromC), pTo = worldPos(toR, toC), t0 = performance.now(), dur = 190;
         function frame(now) {
           const p = Math.min((now - t0) / dur, 1);
           die.mesh.position.lerpVectors(pFrom, pTo, p);
-          die.mesh.position.y = Math.sin(p * Math.PI) * 0.06;
+          die.mesh.position.y = Math.sin(p * Math.PI) * 0.25;
+          die.mesh.rotation.set(0, 0, 0); die.mesh.rotateOnWorldAxis(axis, p * Math.PI * 0.5 * sign);
           activeMarker.position.set(die.mesh.position.x, die.mesh.position.y + 0.56, die.mesh.position.z);
           if (p < 1) requestAnimationFrame(frame);
-          else { die.mesh.position.copy(pTo); die.mesh.rotation.set(0, 0, 0); syncMarker(); resolve(); }
+          else { die.mesh.position.copy(pTo); die.mesh.rotation.set(0, 0, 0); rotateFaces(die.faces, dir); applyDieMats(die); syncMarker(); resolve(); }
         }
         requestAnimationFrame(frame);
       });
@@ -625,7 +631,7 @@
 
       if (!board[pos.r][pos.c]) {
         const next = board.flat().find(Boolean);
-        if (next) { pos = { r: next.r, c: next.c }; syncMarker(); } else spawnDie(pos.r, pos.c, buildFaces(2));
+        if (next) { pos = { r: next.r, c: next.c }; syncMarker(); } else spawnDie(pos.r, pos.c, buildFaces(2), false);
       }
 
       if (clearedAny && totalRemovable > 0) {
@@ -634,7 +640,7 @@
           const free = getFreeCells();
           if (free.length === 0) break;
           const [rr, cc] = free[Math.floor(Math.random() * free.length)];
-          spawnDie(rr, cc);
+          spawnDie(rr, cc, null, true);
           added++;
         }
       }
@@ -659,7 +665,7 @@
         const fromR = pos.r, fromC = pos.c;
         board[fromR][fromC] = null; board[nr][nc] = currentDie;
         currentDie.r = nr; currentDie.c = nc; pos = { r: nr, c: nc };
-        await animatePushWithoutRotation(currentDie, fromR, fromC, nr, nc);
+        await animateRollWithMarker(currentDie, fromR, fromC, nr, nc, dir);
         await checkMatches();
       }
       busy = false;
@@ -737,13 +743,27 @@
         lightningLight.intensity = Math.max(0, lightningLight.intensity - dt * 24);
       }
 
+      // Montée lente depuis sous le plateau
+      for (let i = risingDice.length - 1; i >= 0; i--) {
+        const rItem = risingDice[i];
+        rItem.age += dt;
+        const p = Math.min(rItem.age / rItem.dur, 1);
+        const easeOut = 1 - Math.pow(1 - p, 2.5);
+        rItem.mesh.position.y = rItem.startY + (rItem.targetY - rItem.startY) * easeOut;
+        if (p >= 1) {
+          rItem.mesh.position.y = rItem.targetY;
+          risingDice.splice(i, 1);
+        }
+      }
+
+      // Descente douce sur combinaison
       for (let i = sinkingDice.length - 1; i >= 0; i--) {
         const s = sinkingDice[i];
         s.age += dt;
         const p = Math.min(s.age / s.dur, 1);
-        s.mesh.position.y = s.startY - p * 1.45;
-        s.mesh.scale.setScalar(1 - p * 0.45);
-        if (p >= 0.85 && !s.spawnedParticles) {
+        const easeIn = p * p;
+        s.mesh.position.y = s.startY - easeIn * 1.55;
+        if (p >= 0.9 && !s.spawnedParticles) {
           s.spawnedParticles = true;
           spawnParticles(s.mesh.position);
         }
