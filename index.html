@@ -8,7 +8,7 @@
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
     html, body {
       margin: 0; padding: 0; width: 100%; height: 100%;
-      overflow: hidden; background: #141923; color: #f8fafc;
+      overflow: hidden; background: #141c33; color: #f8fafc;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       touch-action: none;
     }
@@ -110,8 +110,8 @@
     };
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x182030);
-    scene.fog = new THREE.FogExp2(0x182030, 0.013);
+    scene.background = new THREE.Color(0x18223d);
+    scene.fog = new THREE.FogExp2(0x18223d, 0.011);
 
     const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 160);
     const orbit = { yaw: 0.48, pitch: 0.72, dist: 12.6, minDist: 6.2, maxDist: 22.0 };
@@ -140,8 +140,8 @@
       const c = document.createElement("canvas");
       c.width = 4; c.height = 1;
       const ctx = c.getContext("2d");
-      ctx.fillStyle = "#5c5c5c"; ctx.fillRect(0, 0, 1, 1);
-      ctx.fillStyle = "#c4c4c4"; ctx.fillRect(1, 0, 2, 1);
+      ctx.fillStyle = "#666666"; ctx.fillRect(0, 0, 1, 1);
+      ctx.fillStyle = "#cccccc"; ctx.fillRect(1, 0, 2, 1);
       ctx.fillStyle = "#ffffff"; ctx.fillRect(3, 0, 1, 1);
       const tex = new THREE.CanvasTexture(c);
       tex.minFilter = THREE.NearestFilter;
@@ -151,13 +151,13 @@
     const toonGradient = makeToonGradient();
     const outlineMat = new THREE.MeshBasicMaterial({ color: 0x090b10, side: THREE.BackSide });
 
-    function addOutline(mesh, scale = 1.08) {
+    function addOutline(mesh, scale = 1.09) {
       const out = new THREE.Mesh(mesh.geometry, outlineMat);
       out.scale.setScalar(scale);
       mesh.add(out);
     }
 
-    scene.add(new THREE.HemisphereLight(0xf8fafc, 0x334155, 1.25));
+    scene.add(new THREE.HemisphereLight(0xf8fafc, 0x3b4d7a, 1.3));
     const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
     dirLight.position.set(8, 16, 9);
     dirLight.castShadow = true;
@@ -168,89 +168,84 @@
     lightningLight.position.set(0, 6, 0);
     scene.add(lightningLight);
 
-    // Texture BD encrée pour les pièces d'échecs d'arrière-plan
-    function makeComicPieceTex(baseHex, stripeHex) {
+    // Texture BD colorée avec hachures
+    const comicTexCache = new Map();
+    function getComicTex(hex) {
+      if (comicTexCache.has(hex)) return comicTexCache.get(hex);
       const c = document.createElement("canvas");
       c.width = 256; c.height = 256;
       const ctx = c.getContext("2d");
-      ctx.fillStyle = baseHex;
+      ctx.fillStyle = hex;
       ctx.fillRect(0, 0, 256, 256);
 
-      // Hachures BD diagonales
-      ctx.strokeStyle = stripeHex;
-      ctx.lineWidth = 5;
-      for (let x = -256; x < 512; x += 28) {
+      ctx.strokeStyle = "rgba(9, 11, 16, 0.25)";
+      ctx.lineWidth = 6;
+      for (let x = -256; x < 512; x += 26) {
         ctx.beginPath();
         ctx.moveTo(x, 0);
-        ctx.lineTo(x + 120, 256);
+        ctx.lineTo(x + 110, 256);
         ctx.stroke();
       }
-
-      // Bandeau graphique encré
-      ctx.fillStyle = "rgba(9, 11, 16, 0.28)";
-      ctx.fillRect(0, 108, 256, 26);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+      ctx.fillRect(0, 36, 256, 18);
 
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      comicTexCache.set(hex, tex);
       return tex;
     }
 
-    const comicLightTex = makeComicPieceTex("#cbd5e1", "rgba(15, 23, 42, 0.24)");
-    const comicDarkTex  = makeComicPieceTex("#3b4456", "rgba(9, 11, 16, 0.42)");
+    const bgPalette = ["#38bdf8", "#fb7185", "#a78bfa", "#34d399", "#fb923c", "#facc15"];
 
-    function buildComicChessPiece(type, isDark = false, scale = 1) {
+    function buildComicChessPiece(type, hexColor, scale = 1) {
       const g = new THREE.Group();
-      const mat = new THREE.MeshToonMaterial({
-        map: isDark ? comicDarkTex : comicLightTex,
-        gradientMap: toonGradient
-      });
-      const goldMat = new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap: toonGradient });
+      const mat = new THREE.MeshToonMaterial({ map: getComicTex(hexColor), gradientMap: toonGradient });
+      const goldMat = new THREE.MeshToonMaterial({ color: 0xfef08a, gradientMap: toonGradient });
 
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.46 * scale, 0.56 * scale, 0.26 * scale, 10), mat);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.46 * scale, 0.58 * scale, 0.26 * scale, 10), mat);
       base.position.y = 0.13 * scale;
-      addOutline(base, 1.1);
+      addOutline(base, 1.11);
       g.add(base);
 
       const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * scale, 0.36 * scale, 0.72 * scale, 10), mat);
       stem.position.y = 0.6 * scale;
-      addOutline(stem, 1.1);
+      addOutline(stem, 1.11);
       g.add(stem);
 
       const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.38 * scale, 0.38 * scale, 0.14 * scale, 10), goldMat);
       collar.position.y = 0.96 * scale;
-      addOutline(collar, 1.12);
+      addOutline(collar, 1.13);
       g.add(collar);
 
       if (type === "rook") {
-        const top = new THREE.Mesh(new THREE.BoxGeometry(0.72 * scale, 0.34 * scale, 0.72 * scale), mat);
+        const top = new THREE.Mesh(new THREE.BoxGeometry(0.74 * scale, 0.34 * scale, 0.74 * scale), mat);
         top.position.y = 1.18 * scale;
-        addOutline(top, 1.1);
+        addOutline(top, 1.11);
         g.add(top);
       } else if (type === "bishop") {
         const head = new THREE.Mesh(new THREE.SphereGeometry(0.34 * scale, 12, 10), mat);
         head.scale.set(0.95, 1.35, 0.95);
         head.position.y = 1.32 * scale;
-        addOutline(head, 1.1);
+        addOutline(head, 1.11);
         g.add(head);
-        const orb = new THREE.Mesh(new THREE.SphereGeometry(0.13 * scale, 10, 10), goldMat);
+        const orb = new THREE.Mesh(new THREE.SphereGeometry(0.14 * scale, 10, 10), goldMat);
         orb.position.y = 1.78 * scale;
         addOutline(orb, 1.14);
         g.add(orb);
       } else if (type === "queen") {
-        const crown = new THREE.Mesh(new THREE.ConeGeometry(0.46 * scale, 0.62 * scale, 8), mat);
+        const crown = new THREE.Mesh(new THREE.ConeGeometry(0.48 * scale, 0.64 * scale, 8), mat);
         crown.position.y = 1.32 * scale;
-        addOutline(crown, 1.1);
+        addOutline(crown, 1.11);
         g.add(crown);
         const orb = new THREE.Mesh(new THREE.SphereGeometry(0.16 * scale, 10, 10), goldMat);
-        orb.position.y = 1.72 * scale;
+        orb.position.y = 1.74 * scale;
         addOutline(orb, 1.14);
         g.add(orb);
       } else {
-        // king
         const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.42 * scale, 0.34 * scale, 0.44 * scale, 10), mat);
         crown.position.y = 1.24 * scale;
-        addOutline(crown, 1.1);
+        addOutline(crown, 1.11);
         g.add(crown);
         const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.14 * scale, 0.44 * scale, 0.14 * scale), goldMat);
         crossV.position.y = 1.66 * scale;
@@ -258,40 +253,40 @@
         crossH.position.y = 1.74 * scale;
         g.add(crossV, crossH);
       }
-
       return g;
     }
 
-    // Arrière-plan 3D rotatif : pièces d'échecs BD contrastées + anneaux encrés
+    // Arrière-plan 3D coloré en rotation
     const backdropGroup = new THREE.Group();
     scene.add(backdropGroup);
 
     const bgTypes = ["rook", "bishop", "queen", "king"];
     const bgPieces = [];
-    const ringRadius = 14.5;
-    for (let i = 0; i < 10; i++) {
-      const angle = (i / 10) * Math.PI * 2;
-      const piece = buildComicChessPiece(bgTypes[i % bgTypes.length], i % 2 === 1, 1.85 + (i % 2) * 0.45);
-      piece.position.set(Math.cos(angle) * ringRadius, -2.5, Math.sin(angle) * ringRadius);
+    const ringRadius = 14.2;
+    for (let i = 0; i < 12; i++) {
+      const angle = (i / 12) * Math.PI * 2;
+      const color = bgPalette[i % bgPalette.length];
+      const piece = buildComicChessPiece(bgTypes[i % bgTypes.length], color, 1.85 + (i % 2) * 0.45);
+      piece.position.set(Math.cos(angle) * ringRadius, -2.4, Math.sin(angle) * ringRadius);
       piece.rotation.y = -angle + Math.PI / 2;
       backdropGroup.add(piece);
-      bgPieces.push({ mesh: piece, baseY: -2.5, phase: i * 0.85 });
+      bgPieces.push({ mesh: piece, baseY: -2.4, phase: i * 0.8 });
     }
 
     const compassRing = new THREE.Mesh(
-      new THREE.RingGeometry(11.6, 12.05, 64),
-      new THREE.MeshBasicMaterial({ color: 0x94a3b8, side: THREE.DoubleSide, transparent: true, opacity: 0.45 })
+      new THREE.RingGeometry(11.4, 11.95, 64),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.45 })
     );
     compassRing.rotation.x = -Math.PI / 2;
-    compassRing.position.y = -2.2;
+    compassRing.position.y = -2.1;
     backdropGroup.add(compassRing);
 
     const outerRing = new THREE.Mesh(
-      new THREE.RingGeometry(17.8, 18.25, 64),
-      new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.25 })
+      new THREE.RingGeometry(17.6, 18.2, 64),
+      new THREE.MeshBasicMaterial({ color: 0xfb7185, side: THREE.DoubleSide, transparent: true, opacity: 0.35 })
     );
     outerRing.rotation.x = -Math.PI / 2;
-    outerRing.position.y = -2.6;
+    outerRing.position.y = -2.5;
     backdropGroup.add(outerRing);
 
     // Texture pierre matte avec micro-grain pour le damier
@@ -390,52 +385,48 @@
       }
     }
 
-    // Personnage BD : petit cyclope vert rigolo avec cimier doré d'échecs
-    function buildCartoonMonster() {
+    // Joueur BD : Pion-Roi cartoon expressif avec bras & couronne
+    function buildCartoonChessHero() {
       const g = new THREE.Group();
       const bodyMat = new THREE.MeshToonMaterial({ color: 0x22c55e, gradientMap: toonGradient });
-      const bellyMat = new THREE.MeshToonMaterial({ color: 0x86efac, gradientMap: toonGradient });
+      const goldMat = new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap: toonGradient });
       const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
       const pupilMat = new THREE.MeshBasicMaterial({ color: 0x090b10 });
-      const crownMat = new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap: toonGradient });
 
-      const body = new THREE.Mesh(new THREE.SphereGeometry(0.36, 16, 14), bodyMat);
-      body.scale.set(1.05, 0.95, 0.95);
-      body.position.y = 0.36;
-      body.castShadow = true;
-      addOutline(body, 1.12);
-      g.add(body);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, 0.18, 12), bodyMat);
+      base.position.y = 0.09; base.castShadow = true;
+      addOutline(base, 1.13);
+      g.add(base);
 
-      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), bellyMat);
-      belly.scale.set(1, 0.85, 0.5);
-      belly.position.set(0, 0.28, 0.26);
-      g.add(belly);
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.34, 12), bodyMat);
+      torso.position.y = 0.32; torso.castShadow = true;
+      addOutline(torso, 1.13);
+      g.add(torso);
 
-      const eyeSocket = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), eyeWhiteMat);
-      eyeSocket.position.set(0, 0.56, 0.26);
-      addOutline(eyeSocket, 1.16);
-      g.add(eyeSocket);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 12), bodyMat);
+      head.position.y = 0.62; head.castShadow = true;
+      addOutline(head, 1.13);
+      g.add(head);
 
-      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), pupilMat);
-      pupil.position.set(0, 0.56, 0.4);
-      g.add(pupil);
-
-      const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.05, 0.06), pupilMat);
-      mouth.position.set(0, 0.38, 0.34);
-      g.add(mouth);
-
-      // Couronne/cimier BD sur la tête
-      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.16, 0.16, 6), crownMat);
-      crown.position.set(0, 0.78, -0.02);
-      addOutline(crown, 1.16);
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.24, 5), goldMat);
+      crown.position.y = 0.94;
+      addOutline(crown, 1.15);
       g.add(crown);
 
-      const armGeo = new THREE.SphereGeometry(0.11, 10, 10);
-      const armL = new THREE.Mesh(armGeo, bodyMat);
-      armL.position.set(-0.38, 0.38, 0.06);
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 10), eyeWhiteMat);
+      eyeL.position.set(-0.1, 0.66, 0.23);
+      const eyeR = eyeL.clone(); eyeR.position.x = 0.1;
+      const pupL = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 8), pupilMat);
+      pupL.position.set(-0.1, 0.66, 0.31);
+      const pupR = pupL.clone(); pupR.position.x = 0.1;
+      g.add(eyeL, eyeR, pupL, pupR);
+
+      const armGeo = new THREE.SphereGeometry(0.1, 10, 10);
+      const armL = new THREE.Mesh(armGeo, goldMat);
+      armL.position.set(-0.34, 0.38, 0.05);
       addOutline(armL, 1.16);
-      const armR = new THREE.Mesh(armGeo, bodyMat);
-      armR.position.set(0.38, 0.38, 0.06);
+      const armR = new THREE.Mesh(armGeo, goldMat);
+      armR.position.set(0.34, 0.38, 0.05);
       addOutline(armR, 1.16);
       g.userData.armL = armL;
       g.userData.armR = armR;
@@ -444,7 +435,7 @@
       return g;
     }
 
-    const guardian = buildCartoonMonster();
+    const guardian = buildCartoonChessHero();
     scene.add(guardian);
 
     // Géométrie de dé aux bords arrondis
@@ -637,8 +628,8 @@
           const p = Math.min((now - t0) / dur, 1);
           guardian.position.lerpVectors(pFrom, pTo, p);
           guardian.position.y = 0.49 + Math.sin(p * Math.PI) * 0.78;
-          guardian.userData.armL.position.y = 0.38 + Math.sin(p * Math.PI) * 0.25;
-          guardian.userData.armR.position.y = 0.38 + Math.sin(p * Math.PI) * 0.25;
+          guardian.userData.armL.position.y = 0.38 + Math.sin(p * Math.PI) * 0.28;
+          guardian.userData.armR.position.y = 0.38 + Math.sin(p * Math.PI) * 0.28;
           if (p < 1) requestAnimationFrame(frame);
           else {
             guardian.userData.armL.position.y = 0.38;
