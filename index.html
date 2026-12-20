@@ -155,7 +155,7 @@
       <div class="home-best">MEILLEUR SCORE : <span id="bestScore">0</span></div>
       <div class="home-rules">
         Départ <b>2:30</b> · Combinaison = <b>+0.1s × dé</b><br />
-        Au sol : pousse sans tourner · Remonte sur un dé qui apparaît
+        Au sol : pousse sans tourner · Remonte sur n'importe quel dé
       </div>
       <button type="button" id="startBtn">STAR</button>
     </div>
@@ -675,13 +675,9 @@
       busy = true;
 
       if (onFloor) {
-        if (nextDie && nextDie.rising && !nextDie.sinking) {
-          pos = { r: nr, c: nc };
-          onFloor = false;
-          await animateJump(fromR, fromC, true, nr, nc, false);
-        } else if (nextDie && !nextDie.sinking) {
+        if (nextDie && !nextDie.sinking) {
           const pr = nr + delta[0], pc = nc + delta[1];
-          const canPush = pr >= 0 && pr < SIZE && pc >= 0 && pc < SIZE && !board[pr][pc];
+          const canPush = pr >= 0 && pr < SIZE && pc >= 0 && pc < SIZE && !board[pr][pc] && !nextDie.rising;
           if (canPush) {
             board[nr][nc] = null;
             board[pr][pc] = nextDie;
@@ -695,9 +691,11 @@
             ]);
             checkMatches();
           } else {
-            pos = { r: fromR, c: fromC };
-            onFloor = true;
-            syncMarker();
+            // Remonte sur le dé (qu'il soit en train d'apparaître ou déjà posé)
+            pos = { r: nr, c: nc };
+            onFloor = false;
+            await animateJump(fromR, fromC, true, nr, nc, false);
+            checkMatches();
           }
         } else {
           pos = { r: nr, c: nc };
@@ -719,7 +717,6 @@
         await animateRollWithMarker(currentDie, fromR, fromC, nr, nc, dir);
         checkMatches();
       } else {
-        // Impossible de descendre volontairement d'un dé sans combinaison
         syncMarker();
       }
 
