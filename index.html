@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
-  <title>Échec Dice — Cimetière BD</title>
+  <title>Échec Dice</title>
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
     html, body {
       margin: 0; padding: 0; width: 100%; height: 100%;
-      overflow: hidden; background: #141b30; color: #f8fafc;
+      overflow: hidden; background: #10141d; color: #f8fafc;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       touch-action: none;
     }
@@ -106,10 +106,10 @@
     };
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x2d3b63, 0.0052);
+    scene.background = new THREE.Color(0x10141d);
 
-    const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.1, 280);
-    const orbit = { yaw: 0.52, pitch: 0.58, dist: 15.6, minDist: 7.2, maxDist: 28.0 };
+    const camera = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, 0.1, 200);
+    const orbit = { yaw: 0.52, pitch: 0.62, dist: 12.6, minDist: 6.5, maxDist: 24.0 };
     let shake = 0;
 
     function updateCamera() {
@@ -120,7 +120,7 @@
         camera.position.x += (Math.random() - 0.5) * shake;
         camera.position.y += (Math.random() - 0.5) * shake;
       }
-      camera.lookAt(0, 0.35, 0);
+      camera.lookAt(0, -0.1, 0);
     }
     updateCamera();
 
@@ -130,31 +130,6 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.body.appendChild(renderer.domElement);
-
-    function makeSkyDome() {
-      const c = document.createElement("canvas");
-      c.width = 4; c.height = 256;
-      const ctx = c.getContext("2d");
-      const grad = ctx.createLinearGradient(0, 0, 0, 256);
-      grad.addColorStop(0.0, "#10172e");
-      grad.addColorStop(0.42, "#283c6b");
-      grad.addColorStop(0.75, "#5c76a8");
-      grad.addColorStop(1.0, "#a8b8d6");
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, 4, 256);
-      const tex = new THREE.CanvasTexture(c);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      return new THREE.Mesh(new THREE.SphereGeometry(155, 24, 16), new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false }));
-    }
-    scene.add(makeSkyDome());
-
-    const moonGroup = new THREE.Group();
-    const moonHalo = new THREE.Mesh(new THREE.CircleGeometry(12.5, 32), new THREE.MeshBasicMaterial({ color: 0xfef3c7, transparent: true, opacity: 0.18, fog: false }));
-    const moonDisc = new THREE.Mesh(new THREE.CircleGeometry(7.2, 32), new THREE.MeshBasicMaterial({ color: 0xfef9c3, fog: false }));
-    moonGroup.add(moonHalo, moonDisc);
-    moonGroup.position.set(-24, 22, -56);
-    moonGroup.lookAt(0, 0, 0);
-    scene.add(moonGroup);
 
     function makeToonGradient() {
       const c = document.createElement("canvas");
@@ -170,164 +145,23 @@
     }
     const toonGradient = makeToonGradient();
     const outlineMat = new THREE.MeshBasicMaterial({ color: 0x090b10, side: THREE.BackSide });
-    function addOutline(mesh, scale = 1.1) {
+    function addOutline(mesh, scale = 1.05) {
       const out = new THREE.Mesh(mesh.geometry, outlineMat);
       out.scale.setScalar(scale);
       mesh.add(out);
     }
 
-    scene.add(new THREE.HemisphereLight(0xdbeafe, 0x38465e, 1.45));
-    const moonLight = new THREE.DirectionalLight(0xffffff, 1.6);
-    moonLight.position.set(-14, 24, -12);
-    moonLight.castShadow = true;
-    moonLight.shadow.mapSize.set(1024, 1024);
-    scene.add(moonLight);
+    scene.add(new THREE.HemisphereLight(0xe2e8f0, 0x1e293b, 1.35));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.45);
+    dirLight.position.set(-8, 16, 10);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    scene.add(dirLight);
 
-    const lightningLight = new THREE.PointLight(0xfef08a, 0, 44);
-    lightningLight.position.set(0, 6, 0);
+    const lightningLight = new THREE.PointLight(0xfef08a, 0, 36);
+    lightningLight.position.set(0, 5, 0);
     scene.add(lightningLight);
 
-    function makeComicGroundTex() {
-      const c = document.createElement("canvas");
-      c.width = 512; c.height = 512;
-      const ctx = c.getContext("2d");
-      ctx.fillStyle = "#627885";
-      ctx.fillRect(0, 0, 512, 512);
-      ctx.fillStyle = "rgba(9, 11, 16, 0.14)";
-      for (let y = 8; y < 512; y += 18) {
-        for (let x = 8; x < 512; x += 18) {
-          ctx.beginPath();
-          ctx.arc(x + ((y / 18) % 2) * 9, y, 2.2, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-      const tex = new THREE.CanvasTexture(c);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(12, 12);
-      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-      return tex;
-    }
-
-    function terrainHeight(x, z) {
-      const d = Math.hypot(x, z);
-      const flatMask = THREE.MathUtils.smoothstep(d, 6.4, 11.6);
-      const waves = Math.sin(x * 0.18) * Math.cos(z * 0.18) * 2.4 + Math.sin(x * 0.09 + 1.1) * Math.sin(z * 0.1) * 3.4;
-      const hills = THREE.MathUtils.smoothstep(d, 14, 42) * 11.5;
-      return -1.45 + flatMask * (waves + hills);
-    }
-
-    const landGeo = new THREE.PlaneGeometry(150, 150, 72, 72);
-    landGeo.rotateX(-Math.PI / 2);
-    const landPos = landGeo.attributes.position;
-    const landColors = [];
-    const cPath = new THREE.Color(0x6b778a), cMoss = new THREE.Color(0x5f7d75), cHill = new THREE.Color(0x526482), cPeak = new THREE.Color(0x7d90b3);
-    for (let i = 0; i < landPos.count; i++) {
-      const x = landPos.getX(i), z = landPos.getZ(i), y = terrainHeight(x, z);
-      landPos.setY(i, y);
-      const col = y < -1.1 ? cPath : y < 2.2 ? cMoss : y < 5.6 ? cHill : cPeak;
-      landColors.push(col.r, col.g, col.b);
-    }
-    landGeo.setAttribute("color", new THREE.Float32BufferAttribute(landColors, 3));
-    landGeo.computeVertexNormals();
-    const terrain = new THREE.Mesh(landGeo, new THREE.MeshToonMaterial({ map: makeComicGroundTex(), vertexColors: true, gradientMap: toonGradient }));
-    terrain.receiveShadow = true;
-    scene.add(terrain);
-
-    // Sprite 2D BD de la Mort (style skate / illustration propre, sans effet 3D Wii)
-    function makeReaperSpriteTex(blink = false) {
-      const c = document.createElement("canvas");
-      c.width = 512; c.height = 512;
-      const ctx = c.getContext("2d");
-      ctx.clearRect(0, 0, 512, 512);
-
-      ctx.lineJoin = "round";
-      ctx.lineCap = "round";
-
-      // Faux derrière
-      ctx.strokeStyle = "#090b10";
-      ctx.lineWidth = 22;
-      ctx.beginPath(); ctx.moveTo(355, 435); ctx.lineTo(395, 120); ctx.stroke();
-      ctx.strokeStyle = "#facc15";
-      ctx.lineWidth = 10;
-      ctx.beginPath(); ctx.moveTo(355, 435); ctx.lineTo(395, 120); ctx.stroke();
-
-      ctx.fillStyle = "#e2e8f0";
-      ctx.strokeStyle = "#090b10";
-      ctx.lineWidth = 14;
-      ctx.beginPath();
-      ctx.moveTo(395, 120);
-      ctx.quadraticCurveTo(285, 78, 210, 175);
-      ctx.quadraticCurveTo(305, 132, 395, 156);
-      ctx.closePath();
-      ctx.fill(); ctx.stroke();
-
-      // Cape noire
-      ctx.fillStyle = "#11131a";
-      ctx.strokeStyle = "#090b10";
-      ctx.lineWidth = 16;
-      ctx.beginPath();
-      ctx.moveTo(165, 290);
-      ctx.quadraticCurveTo(130, 420, 175, 455);
-      ctx.lineTo(335, 455);
-      ctx.quadraticCurveTo(380, 420, 345, 290);
-      ctx.closePath();
-      ctx.fill(); ctx.stroke();
-
-      // Capuche noire
-      ctx.beginPath();
-      ctx.moveTo(160, 250);
-      ctx.quadraticCurveTo(155, 115, 260, 115);
-      ctx.quadraticCurveTo(360, 115, 352, 255);
-      ctx.closePath();
-      ctx.fill(); ctx.stroke();
-
-      // Couronne dorée
-      ctx.fillStyle = "#fde047";
-      ctx.beginPath();
-      ctx.moveTo(212, 122); ctx.lineTo(222, 76); ctx.lineTo(255, 108);
-      ctx.lineTo(285, 72); ctx.lineTo(305, 122);
-      ctx.closePath();
-      ctx.fill(); ctx.stroke();
-
-      // Crâne blanc expressif
-      ctx.fillStyle = "#f8fafc";
-      ctx.beginPath();
-      ctx.ellipse(256, 232, 82, 78, 0, 0, Math.PI * 2);
-      ctx.fill(); ctx.stroke();
-
-      // Yeux
-      ctx.fillStyle = "#090b10";
-      if (blink) {
-        ctx.lineWidth = 10;
-        ctx.beginPath(); ctx.moveTo(196, 228); ctx.lineTo(236, 228); ctx.moveTo(276, 228); ctx.lineTo(316, 228); ctx.stroke();
-      } else {
-        ctx.beginPath();
-        ctx.ellipse(216, 228, 22, 30, -0.2, 0, Math.PI * 2);
-        ctx.ellipse(296, 228, 22, 30, 0.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#ffffff";
-        ctx.beginPath(); ctx.arc(209, 217, 7, 0, Math.PI * 2); ctx.arc(289, 217, 7, 0, Math.PI * 2); ctx.fill();
-      }
-
-      // Nez & dents
-      ctx.fillStyle = "#090b10";
-      ctx.beginPath(); ctx.moveTo(256, 250); ctx.lineTo(244, 274); ctx.lineTo(268, 274); ctx.closePath(); ctx.fill();
-      ctx.lineWidth = 6;
-      ctx.beginPath(); ctx.moveTo(216, 294); ctx.quadraticCurveTo(256, 314, 296, 294); ctx.stroke();
-
-      const tex = new THREE.CanvasTexture(c);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      return tex;
-    }
-
-    const reaperTexNormal = makeReaperSpriteTex(false);
-    const reaperTexBlink = makeReaperSpriteTex(true);
-    const guardian = new THREE.Sprite(new THREE.SpriteMaterial({ map: reaperTexNormal, transparent: true }));
-    guardian.scale.set(1.65, 1.65, 1);
-    scene.add(guardian);
-
-    // Damier & dés
     function makeStoneTex(baseHex) {
       const c = document.createElement("canvas"); c.width = 256; c.height = 256;
       const ctx = c.getContext("2d"); ctx.fillStyle = baseHex; ctx.fillRect(0, 0, 256, 256);
@@ -343,7 +177,10 @@
     }
 
     const arenaW = SIZE * STEP_SIZE;
-    const baseTray = new THREE.Mesh(new THREE.BoxGeometry(arenaW + 0.56, 0.42, arenaW + 0.56), new THREE.MeshStandardMaterial({ color: 0x1a1f29, roughness: 0.88 }));
+    const baseTray = new THREE.Mesh(
+      new THREE.BoxGeometry(arenaW + 0.56, 0.42, arenaW + 0.56),
+      new THREE.MeshStandardMaterial({ color: 0x181d27, roughness: 0.88 })
+    );
     baseTray.position.y = -0.96; baseTray.receiveShadow = true; scene.add(baseTray);
 
     const tileGeo = makeBeveledTileGeo(STEP_SIZE - 0.04, 0.18, 0.05);
@@ -354,6 +191,17 @@
       tile.position.set(c * STEP_SIZE - OFFSET, -0.78, r * STEP_SIZE - OFFSET);
       tile.receiveShadow = true; scene.add(tile);
     }
+
+    // Marqueur actif : point rouge clignotant avec halo au milieu du dé
+    const activeMarker = new THREE.Group();
+    const dotMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0.95 });
+    const dotMesh = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 12), dotMat);
+    const haloMat = new THREE.MeshBasicMaterial({ color: 0xff3b3b, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
+    const haloMesh = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.34, 24), haloMat);
+    haloMesh.rotation.x = -Math.PI / 2;
+    haloMesh.position.y = -0.02;
+    activeMarker.add(dotMesh, haloMesh);
+    scene.add(activeMarker);
 
     function makeRoundedDieGeo(size = 0.98, segments = 6, roundness = 0.22) {
       const geo = new THREE.BoxGeometry(size, size, size, segments, segments, segments);
@@ -371,6 +219,7 @@
       geo.computeVertexNormals(); return geo;
     }
     const dieGeo = makeRoundedDieGeo(0.98, 6, 0.2);
+
     const pipMap = {
       1: [[0.5, 0.5]], 2: [[0.26, 0.26], [0.74, 0.74]], 3: [[0.26, 0.26], [0.5, 0.5], [0.74, 0.74]],
       4: [[0.26, 0.26], [0.74, 0.26], [0.26, 0.74], [0.74, 0.74]], 5: [[0.26, 0.26], [0.74, 0.26], [0.5, 0.5], [0.26, 0.74], [0.74, 0.74]],
@@ -394,7 +243,7 @@
       const pts = [];
       for (let i = 0; i <= 7; i++) {
         const t = i / 7;
-        pts.push(new THREE.Vector3(pos.x + (i === 0 || i === 7 ? 0 : (Math.random() - 0.5) * 0.55), 5.6 - t * 6.0, pos.z + (i === 0 || i === 7 ? 0 : (Math.random() - 0.5) * 0.55)));
+        pts.push(new THREE.Vector3(pos.x + (i === 0 || i === 7 ? 0 : (Math.random() - 0.5) * 0.55), 5.2 - t * 5.6, pos.z + (i === 0 || i === 7 ? 0 : (Math.random() - 0.5) * 0.55)));
       }
       const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xfef08a }));
       scene.add(line);
@@ -443,9 +292,9 @@
       for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) if (board[r]?.[c]) scene.remove(board[r][c].mesh);
       board = Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
     }
-    function syncGuardian() {
+    function syncMarker(yOffset = 0) {
       const p = worldPos(pos.r, pos.c);
-      guardian.position.set(p.x, 1.18, p.z);
+      activeMarker.position.set(p.x, 0.56 + yOffset, p.z);
     }
     function loadTrial() {
       clearBoard(); busy = false; score = 0; scoreEl.textContent = score; pos = { r: 2, c: 2 };
@@ -454,36 +303,36 @@
         if (r === 2 && c === 2) continue;
         if (Math.random() < 0.34) spawnDie(r, c);
       }
-      syncGuardian();
+      syncMarker();
     }
 
     function animateJump(fromR, fromC, toR, toC) {
       return new Promise((resolve) => {
         sfxJump();
-        const pFrom = worldPos(fromR, fromC), pTo = worldPos(toR, toC), t0 = performance.now(), dur = 165;
+        const pFrom = worldPos(fromR, fromC), pTo = worldPos(toR, toC), t0 = performance.now(), dur = 155;
         function frame(now) {
           const p = Math.min((now - t0) / dur, 1);
-          guardian.position.lerpVectors(pFrom, pTo, p);
-          guardian.position.y = 1.18 + Math.sin(p * Math.PI) * 0.78;
-          if (p < 1) requestAnimationFrame(frame); else { syncGuardian(); resolve(); }
+          const cur = new THREE.Vector3().lerpVectors(pFrom, pTo, p);
+          activeMarker.position.set(cur.x, 0.56 + Math.sin(p * Math.PI) * 0.72, cur.z);
+          if (p < 1) requestAnimationFrame(frame); else { syncMarker(); resolve(); }
         }
         requestAnimationFrame(frame);
       });
     }
-    function animateRollWithGuardian(die, fromR, fromC, toR, toC, dir) {
+    function animateRollWithMarker(die, fromR, fromC, toR, toC, dir) {
       return new Promise((resolve) => {
         sfxRoll();
         const axis = (dir === "up" || dir === "down") ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
         const sign = (dir === "up" || dir === "left") ? -1 : 1;
-        const pFrom = worldPos(fromR, fromC), pTo = worldPos(toR, toC), t0 = performance.now(), dur = 195;
+        const pFrom = worldPos(fromR, fromC), pTo = worldPos(toR, toC), t0 = performance.now(), dur = 190;
         function frame(now) {
           const p = Math.min((now - t0) / dur, 1);
           die.mesh.position.lerpVectors(pFrom, pTo, p);
           die.mesh.position.y = Math.sin(p * Math.PI) * 0.25;
           die.mesh.rotation.set(0, 0, 0); die.mesh.rotateOnWorldAxis(axis, p * Math.PI * 0.5 * sign);
-          guardian.position.set(die.mesh.position.x, die.mesh.position.y + 1.18, die.mesh.position.z);
+          activeMarker.position.set(die.mesh.position.x, die.mesh.position.y + 0.56, die.mesh.position.z);
           if (p < 1) requestAnimationFrame(frame);
-          else { die.mesh.position.copy(pTo); die.mesh.rotation.set(0, 0, 0); rotateFaces(die.faces, dir); applyDieMats(die); syncGuardian(); resolve(); }
+          else { die.mesh.position.copy(pTo); die.mesh.rotation.set(0, 0, 0); rotateFaces(die.faces, dir); applyDieMats(die); syncMarker(); resolve(); }
         }
         requestAnimationFrame(frame);
       });
@@ -530,7 +379,7 @@
       }
       if (!board[pos.r][pos.c]) {
         const next = board.flat().find(Boolean);
-        if (next) { pos = { r: next.r, c: next.c }; syncGuardian(); } else spawnDie(pos.r, pos.c, buildFaces(2));
+        if (next) { pos = { r: next.r, c: next.c }; syncMarker(); } else spawnDie(pos.r, pos.c, buildFaces(2));
       }
       if (clearedAny) {
         let added = 0;
@@ -553,7 +402,7 @@
       else {
         const fromR = pos.r, fromC = pos.c; board[fromR][fromC] = null; board[nr][nc] = currentDie;
         currentDie.r = nr; currentDie.c = nc; pos = { r: nr, c: nc };
-        await animateRollWithGuardian(currentDie, fromR, fromC, nr, nc, dir); await checkMatches();
+        await animateRollWithMarker(currentDie, fromR, fromC, nr, nc, dir); await checkMatches();
       }
       busy = false;
     }
@@ -605,8 +454,13 @@
     (function animate(now) {
       requestAnimationFrame(animate);
       const dt = Math.min((now - prev) / 1000, 0.05); prev = now;
-      guardian.material.map = (Math.sin(now * 0.004) > 0.985) ? reaperTexBlink : reaperTexNormal;
-      if (!busy) guardian.scale.set(1.65 + Math.sin(now * 0.006) * 0.06, 1.65 - Math.sin(now * 0.006) * 0.06, 1);
+
+      const pulse = 0.5 + 0.5 * Math.sin(now * 0.008);
+      dotMat.opacity = 0.45 + pulse * 0.55;
+      dotMesh.scale.setScalar(0.85 + pulse * 0.35);
+      haloMesh.scale.setScalar(0.9 + pulse * 0.65);
+      haloMat.opacity = 0.18 + (1 - pulse) * 0.45;
+
       for (let i = bolts.length - 1; i >= 0; i--) {
         const b = bolts[i]; b.life -= dt; const t = 1 - Math.max(0, b.life / 0.34);
         b.ring.scale.setScalar(1 + t * 2.8); b.ring.material.opacity = Math.max(0, (1 - t) * 0.9);
