@@ -8,7 +8,7 @@
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
     html, body {
       margin: 0; padding: 0; width: 100%; height: 100%;
-      overflow: hidden; background: #0d1018; color: #f8fafc;
+      overflow: hidden; background: #141923; color: #f8fafc;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       touch-action: none;
     }
@@ -110,10 +110,10 @@
     };
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0d1018);
-    scene.fog = new THREE.FogExp2(0x0d1018, 0.024);
+    scene.background = new THREE.Color(0x161c28);
+    scene.fog = new THREE.FogExp2(0x161c28, 0.022);
 
-    const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 120);
+    const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 140);
     const orbit = { yaw: 0.48, pitch: 0.72, dist: 12.6, minDist: 6.2, maxDist: 22.0 };
     let shake = 0;
 
@@ -157,7 +157,7 @@
       mesh.add(out);
     }
 
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x3f4654, 1.15));
+    scene.add(new THREE.HemisphereLight(0xe2e8f0, 0x293241, 1.2));
     const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.3);
     dirLight.position.set(8, 16, 9);
     dirLight.castShadow = true;
@@ -168,7 +168,59 @@
     lightningLight.position.set(0, 6, 0);
     scene.add(lightningLight);
 
-    // Texture pierre matte avec micro-grain (évite l'aspect pixélisé)
+    // Fond 3D rotatif : anneau de ruines/piliers BD + boussole céleste
+    const backdropGroup = new THREE.Group();
+    scene.add(backdropGroup);
+
+    const pillarMat = new THREE.MeshToonMaterial({ color: 0x262e3d, gradientMap: toonGradient });
+    const pillarCount = 12;
+    const ringRadius = 15.5;
+    for (let i = 0; i < pillarCount; i++) {
+      const angle = (i / pillarCount) * Math.PI * 2;
+      const h = 1.4 + (i % 3) * 1.1;
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.25, h, 1.25), pillarMat);
+      pillar.position.set(
+        Math.cos(angle) * ringRadius,
+        -2.6 + h / 2,
+        Math.sin(angle) * ringRadius
+      );
+      pillar.rotation.y = -angle;
+      addOutline(pillar, 1.07);
+      backdropGroup.add(pillar);
+    }
+
+    const compassRing = new THREE.Mesh(
+      new THREE.RingGeometry(12.2, 12.55, 64),
+      new THREE.MeshBasicMaterial({ color: 0x475569, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
+    );
+    compassRing.rotation.x = -Math.PI / 2;
+    compassRing.position.y = -2.4;
+    backdropGroup.add(compassRing);
+
+    const outerRing = new THREE.Mesh(
+      new THREE.RingGeometry(18.6, 18.95, 64),
+      new THREE.MeshBasicMaterial({ color: 0x334155, side: THREE.DoubleSide, transparent: true, opacity: 0.4 })
+    );
+    outerRing.rotation.x = -Math.PI / 2;
+    outerRing.position.y = -2.8;
+    backdropGroup.add(outerRing);
+
+    // Petits cubes flottants en arrière-plan (profondeur 3D)
+    const bgCubes = [];
+    const bgCubeGeo = new THREE.BoxGeometry(0.65, 0.65, 0.65);
+    const bgCubeMat = new THREE.MeshToonMaterial({ color: 0x334155, gradientMap: toonGradient });
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      const r = 10.5 + (i % 3) * 3.8;
+      const m = new THREE.Mesh(bgCubeGeo, bgCubeMat);
+      m.position.set(Math.cos(a) * r, -1.8 + (i % 4) * 1.4, Math.sin(a) * r);
+      m.rotation.set(i * 0.4, i * 0.7, 0);
+      addOutline(m, 1.09);
+      backdropGroup.add(m);
+      bgCubes.push({ mesh: m, baseY: m.position.y, phase: i * 0.8 });
+    }
+
+    // Texture pierre matte avec micro-grain
     function makeStoneTex(baseHex) {
       const c = document.createElement("canvas");
       c.width = 256; c.height = 256;
@@ -186,7 +238,6 @@
       }
       ctx.putImageData(img, 0, 0);
 
-      // Légères rayures BD discrètes
       ctx.strokeStyle = "rgba(9, 11, 16, 0.14)";
       ctx.lineWidth = 2;
       for (let k = 0; k < 10; k++) {
@@ -203,7 +254,6 @@
       return tex;
     }
 
-    // Géométrie de tuile 3D biseautée pour le damier
     function makeBeveledTileGeo(size, height, bevel) {
       const w = size - bevel * 2;
       const s = new THREE.Shape();
@@ -238,7 +288,6 @@
     baseTray.receiveShadow = true;
     scene.add(baseTray);
 
-    // Rebords 3D autour du plateau
     const rimMat = new THREE.MeshStandardMaterial({ color: 0x2a313d, roughness: 0.82, metalness: 0.1 });
     const railThickness = 0.24, railHeight = 0.34;
     const railN = new THREE.Mesh(new THREE.BoxGeometry(arenaW + 0.62, railHeight, railThickness), rimMat);
@@ -249,7 +298,6 @@
     const railE = railW.clone(); railE.position.x = arenaW / 2 + 0.18;
     scene.add(railN, railS, railW, railE);
 
-    // Tuiles 3D en damier noir & blanc terne
     const tileGeo = makeBeveledTileGeo(STEP_SIZE - 0.04, 0.18, 0.05);
     const lightTileMat = new THREE.MeshStandardMaterial({
       map: makeStoneTex("#9ea4ae"), roughness: 0.92, metalness: 0.03
@@ -268,7 +316,6 @@
       }
     }
 
-    // Cristaux BD
     const crystals = [];
     const crMat = new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap: toonGradient });
     for (const [cx, cz] of [
@@ -284,7 +331,6 @@
       crystals.push(m);
     }
 
-    // Petit monstre rigolo style BD
     function buildCartoonMonster() {
       const g = new THREE.Group();
       const bodyMat = new THREE.MeshToonMaterial({ color: 0x22c55e, gradientMap: toonGradient });
@@ -346,7 +392,6 @@
     const guardian = buildCartoonMonster();
     scene.add(guardian);
 
-    // Géométrie de dé aux bords arrondis (par sphère-cube normalisé)
     function makeRoundedDieGeo(size = 0.98, segments = 6, roundness = 0.22) {
       const geo = new THREE.BoxGeometry(size, size, size, segments, segments, segments);
       const posAttr = geo.attributes.position;
@@ -778,6 +823,15 @@
       requestAnimationFrame(animate);
       const dt = Math.min((now - prev) / 1000, 0.05);
       prev = now;
+
+      // Rotation lente du décor 3D autour du plateau
+      backdropGroup.rotation.y += dt * 0.05;
+      compassRing.rotation.z -= dt * 0.12;
+      bgCubes.forEach((c) => {
+        c.mesh.rotation.x += dt * 0.5;
+        c.mesh.rotation.y += dt * 0.7;
+        c.mesh.position.y = c.baseY + Math.sin(now * 0.0018 + c.phase) * 0.35;
+      });
 
       crystals.forEach((cr, i) => {
         cr.rotation.y += dt * 1.3;
