@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
-  <title>Dice Guardian 3D — XI Edition</title>
+  <title>Dice Guardian 3D — Trial</title>
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
     html, body {
@@ -14,85 +14,62 @@
     }
     #hud {
       position: fixed; top: 10px; left: 10px; right: 10px; z-index: 10;
-      display: flex; flex-direction: column; gap: 6px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px;
       pointer-events: none;
     }
-    .row {
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px;
-    }
     .panel {
-      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
       background: linear-gradient(180deg, rgba(15, 23, 42, 0.92), rgba(7, 11, 23, 0.96));
-      border: 1px solid rgba(56, 189, 248, 0.42);
+      border: 1px solid rgba(255, 255, 255, 0.22);
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
-      padding: 6px 11px; border-radius: 12px;
-      font-weight: 800; font-size: 0.78rem; letter-spacing: 0.02em;
+      padding: 7px 12px; border-radius: 12px;
+      font-weight: 800; font-size: 0.82rem; letter-spacing: 0.02em;
     }
-    .stat span { color: #38bdf8; font-variant-numeric: tabular-nums; }
-    .stat.step span { color: #facc15; font-size: 0.9rem; }
+    .stat span { color: #e2e8f0; font-variant-numeric: tabular-nums; }
     .actions { display: flex; flex-wrap: wrap; gap: 5px; pointer-events: auto; }
-    select, button {
-      background: linear-gradient(180deg, #0ea5e9, #2563eb);
-      color: #fff; border: 1px solid rgba(186, 230, 253, 0.4);
-      padding: 6px 10px; border-radius: 10px; font-weight: 800; font-size: 0.76rem;
+    button {
+      background: linear-gradient(180deg, #334155, #1e293b);
+      color: #fff; border: 1px solid rgba(255, 255, 255, 0.24);
+      padding: 6px 11px; border-radius: 10px; font-weight: 800; font-size: 0.78rem;
       cursor: pointer;
     }
-    select, button.secondary {
-      background: rgba(15, 23, 42, 0.94);
-      border-color: rgba(56, 189, 248, 0.35);
-    }
-    #targetBadge {
-      align-self: flex-end; pointer-events: none;
-      background: rgba(15, 23, 42, 0.9);
-      border: 1px solid rgba(250, 204, 21, 0.55);
-      border-radius: 10px; padding: 5px 10px; font-size: 0.74rem; font-weight: 800;
-      color: #fde047;
+    button.primary {
+      background: linear-gradient(180deg, #0ea5e9, #2563eb);
+      border-color: rgba(186, 230, 253, 0.4);
     }
     #banner {
       position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0.8);
       z-index: 15; pointer-events: none; opacity: 0;
       padding: 14px 28px; border-radius: 18px;
-      background: linear-gradient(90deg, #38bdf8, #818cf8);
+      background: linear-gradient(90deg, #e2e8f0, #94a3b8);
       color: #050814; font-weight: 900; font-size: 1.5rem; letter-spacing: 0.08em;
-      box-shadow: 0 0 40px rgba(56, 189, 248, 0.75);
+      box-shadow: 0 0 36px rgba(255, 255, 255, 0.35);
       transition: opacity 0.2s ease, transform 0.2s ease;
-    }
-    #banner.again {
-      background: linear-gradient(90deg, #fb7185, #f97316);
-      box-shadow: 0 0 40px rgba(251, 113, 133, 0.75);
     }
     #banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1.05); }
     #hint {
       position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
       z-index: 10; pointer-events: none;
-      background: rgba(7, 11, 23, 0.88); border: 1px solid rgba(56, 189, 248, 0.28);
-      color: #bae6fd; padding: 7px 14px; border-radius: 999px;
+      background: rgba(7, 11, 23, 0.88); border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #cbd5e1; padding: 7px 14px; border-radius: 999px;
       font-size: 0.74rem; font-weight: 600; white-space: nowrap;
     }
   </style>
 </head>
 <body>
   <div id="hud">
-    <div class="row">
-      <div class="panel">
-        <div class="stat" id="modeLabel">LVL <span id="lvl">1</span></div>
-        <div class="stat step">STEP <span id="steps">2</span></div>
-        <div class="stat">SCORE <span id="score">0</span></div>
-      </div>
-      <div class="actions">
-        <select id="modeSelect">
-          <option value="puzzle">Mode Puzzle</option>
-          <option value="trial">Mode Trial</option>
-        </select>
-        <button id="zoomOutBtn" class="secondary">−</button>
-        <button id="zoomInBtn" class="secondary">+</button>
-        <button id="soundBtn" class="secondary">🔊</button>
-        <button id="resetBtn">Reset</button>
-      </div>
+    <div class="panel">
+      <div class="stat">MODE <span>TRIAL</span></div>
+      <div class="stat">SCORE <span id="score">0</span></div>
     </div>
-    <div id="targetBadge">Règle : 1×2 · 2×2 · 3×3 · N×N</div>
+    <div class="actions">
+      <button id="zoomOutBtn">−</button>
+      <button id="zoomInBtn">+</button>
+      <button id="soundBtn">🔊</button>
+      <button id="resetBtn" class="primary">Reset</button>
+    </div>
   </div>
-  <div id="banner">CLEAR!</div>
+  <div id="banner">COMBO!</div>
   <div id="hint">1 doigt : bouger/rouler · 2 doigts : tourner & zoomer</div>
 
   <script type="module">
@@ -128,7 +105,6 @@
       playTone(360 + c * 80, 760 + c * 110, 0.24, "sawtooth", 0.1);
       playTone(540 + c * 60, 1080, 0.28, "triangle", 0.08);
     };
-    const sfxAgain = () => playTone(220, 95, 0.35, "sawtooth", 0.11);
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x070913);
@@ -157,31 +133,25 @@
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.body.appendChild(renderer.domElement);
 
-    scene.add(new THREE.HemisphereLight(0x93c5fd, 0x0b1120, 0.95));
-    const dirLight = new THREE.DirectionalLight(0xe0f2fe, 1.35);
+    scene.add(new THREE.HemisphereLight(0xdbeafe, 0x0b0f19, 0.95));
+    const dirLight = new THREE.DirectionalLight(0xf8fafc, 1.3);
     dirLight.position.set(8, 16, 9);
     dirLight.castShadow = true;
     dirLight.shadow.mapSize.set(1024, 1024);
     scene.add(dirLight);
 
-    const rimA = new THREE.PointLight(0x38bdf8, 2.4, 28);
-    rimA.position.set(-7, 4, -6);
-    scene.add(rimA);
-    const rimB = new THREE.PointLight(0xa855f7, 2.2, 28);
-    rimB.position.set(7, 4, 6);
-    scene.add(rimB);
-
-    function makeArenaTex() {
+    // Plateau damier noir & blanc terne / mat
+    function makeCheckerTex() {
       const c = document.createElement("canvas");
       c.width = 512; c.height = 512;
       const ctx = c.getContext("2d");
       const cell = 512 / SIZE;
       for (let r = 0; r < SIZE; r++) for (let col = 0; col < SIZE; col++) {
-        ctx.fillStyle = (r + col) % 2 === 0 ? "#131d36" : "#0c1326";
+        ctx.fillStyle = (r + col) % 2 === 0 ? "#8e949e" : "#2d3138";
         ctx.fillRect(col * cell, r * cell, cell, cell);
-        ctx.strokeStyle = "rgba(56, 189, 248, 0.22)";
-        ctx.lineWidth = 3;
-        ctx.strokeRect(col * cell + 2, r * cell + 2, cell - 4, cell - 4);
+        ctx.strokeStyle = "rgba(0, 0, 0, 0.25)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(col * cell + 1, r * cell + 1, cell - 2, cell - 2);
       }
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -191,7 +161,7 @@
     const arenaW = SIZE * STEP_SIZE;
     const platform = new THREE.Mesh(
       new THREE.BoxGeometry(arenaW, 0.55, arenaW),
-      new THREE.MeshStandardMaterial({ map: makeArenaTex(), roughness: 0.48, metalness: 0.22 })
+      new THREE.MeshStandardMaterial({ map: makeCheckerTex(), roughness: 0.92, metalness: 0.02 })
     );
     platform.position.y = -0.78;
     platform.receiveShadow = true;
@@ -199,13 +169,14 @@
 
     const border = new THREE.Mesh(
       new THREE.BoxGeometry(arenaW + 0.55, 0.28, arenaW + 0.55),
-      new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x0284c7, emissiveIntensity: 0.65 })
+      new THREE.MeshStandardMaterial({ color: 0x1e2229, roughness: 0.9, metalness: 0.05 })
     );
     border.position.y = -0.96;
     scene.add(border);
 
+    // Cristaux discrets gris/blanc
     const crystals = [];
-    const crMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 1.3 });
+    const crMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.55, metalness: 0.25 });
     for (const [cx, cz] of [
       [-arenaW / 2 - 1.2, -arenaW / 2 - 1.2],
       [ arenaW / 2 + 1.2, -arenaW / 2 - 1.2],
@@ -218,6 +189,7 @@
       crystals.push(m);
     }
 
+    // Gardien actuel (à retravailler ensemble ensuite)
     function buildGuardian() {
       const g = new THREE.Group();
       const armor = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.45, roughness: 0.25 });
@@ -301,73 +273,28 @@
       shake = 0.22;
     }
 
-    const PUZZLE_LEVELS = [
-      {
-        steps: 2,
-        target: "Cible : 2×2",
-        start: [2, 2],
-        dice: [
-          { r: 2, c: 2, top: 2, south: 1 },
-          { r: 2, c: 3, top: 1, south: 2 }
-        ]
-      },
-      {
-        steps: 3,
-        target: "Cible : 3×3",
-        start: [2, 1],
-        dice: [
-          { r: 2, c: 1, top: 3, south: 2 },
-          { r: 2, c: 2, top: 2, south: 3 },
-          { r: 3, c: 2, top: 3, south: 1 }
-        ]
-      },
-      {
-        steps: 4,
-        target: "Cible : 2×2 + 2×2",
-        start: [2, 2],
-        dice: [
-          { r: 2, c: 2, top: 2, east: 1 },
-          { r: 2, c: 3, top: 5, south: 2 },
-          { r: 3, c: 2, top: 2, east: 4 },
-          { r: 1, c: 3, top: 2, south: 3 }
-        ]
-      }
-    ];
-
-    let mode = "puzzle";
-    let levelIdx = 0;
     let board = [];
     let pos = { r: 2, c: 2 };
-    let stepsLeft = 2;
     let score = 0;
     let busy = false;
 
-    const lvlEl = document.getElementById("lvl");
-    const stepsEl = document.getElementById("steps");
     const scoreEl = document.getElementById("score");
-    const targetBadge = document.getElementById("targetBadge");
     const bannerEl = document.getElementById("banner");
 
-    function showBanner(text, isAgain = false) {
+    function showBanner(text) {
       bannerEl.textContent = text;
-      bannerEl.classList.toggle("again", isAgain);
       bannerEl.classList.add("show");
-      setTimeout(() => bannerEl.classList.remove("show"), 1100);
+      setTimeout(() => bannerEl.classList.remove("show"), 1000);
     }
 
     function worldPos(r, c) {
       return new THREE.Vector3(c * STEP_SIZE - OFFSET, 0, r * STEP_SIZE - OFFSET);
     }
 
-    function buildFaces(top = 1, south = null, east = null) {
+    function buildFaces(top = 1) {
       const bottom = OPP[top];
       const rem = [1, 2, 3, 4, 5, 6].filter((v) => v !== top && v !== bottom);
-      let s = south && rem.includes(south) ? south : rem[0];
-      let n = OPP[s];
-      const rem2 = rem.filter((v) => v !== s && v !== n);
-      let e = east && rem2.includes(east) ? east : rem2[0];
-      let w = OPP[e];
-      return { top, bottom, south: s, north: n, east: e, west: w };
+      return { top, bottom, south: rem[0], north: OPP[rem[0]], east: rem[2], west: OPP[rem[2]] };
     }
 
     function rotateFaces(f, dir) {
@@ -414,34 +341,18 @@
       if (dir === "right") guardian.rotation.y = Math.PI / 2;
     }
 
-    function updateHud() {
-      lvlEl.textContent = mode === "puzzle" ? (levelIdx + 1) : "∞";
-      stepsEl.textContent = mode === "puzzle" ? stepsLeft : "—";
-      scoreEl.textContent = score;
-    }
-
-    function loadGame() {
+    function loadTrial() {
       clearBoard();
       busy = false;
-      mode = document.getElementById("modeSelect").value;
-      if (mode === "puzzle") {
-        const lvl = PUZZLE_LEVELS[levelIdx % PUZZLE_LEVELS.length];
-        stepsLeft = lvl.steps;
-        pos = { r: lvl.start[0], c: lvl.start[1] };
-        for (const d of lvl.dice) spawnDie(d.r, d.c, buildFaces(d.top, d.south, d.east));
-        targetBadge.textContent = lvl.target;
-      } else {
-        stepsLeft = 999;
-        pos = { r: 2, c: 2 };
-        spawnDie(2, 2, buildFaces(2));
-        for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
-          if (r === 2 && c === 2) continue;
-          if (Math.random() < 0.34) spawnDie(r, c);
-        }
-        targetBadge.textContent = "Règle : 1×2 · 2×2 · 3×3 · N×N";
+      score = 0;
+      scoreEl.textContent = score;
+      pos = { r: 2, c: 2 };
+      spawnDie(2, 2, buildFaces(2));
+      for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
+        if (r === 2 && c === 2) continue;
+        if (Math.random() < 0.34) spawnDie(r, c);
       }
       syncGuardian("down");
-      updateHud();
     }
 
     function animateJump(fromR, fromC, toR, toC, dir) {
@@ -529,7 +440,6 @@
           }
           const needed = val === 1 ? 2 : val;
           if (grp.length >= needed) {
-            // Le dé sous les pieds du joueur est protégé tant qu'il est debout dessus
             const removable = grp.filter((die) => !(die.r === pos.r && die.c === pos.c));
             if (removable.length > 0) {
               score += val * removable.length * chain * 20;
@@ -540,6 +450,7 @@
         if (!toClear.length) break;
         clearedAny = true;
         sfxClear(chain);
+        if (chain > 1) showBanner(`CHAÎNE x${chain}!`);
         await animateSink(toClear);
         for (const d of toClear) {
           spawnParticles(d.mesh.position, faceColors[d.faces.top]);
@@ -547,42 +458,23 @@
           if (board[d.r]?.[d.c] === d) board[d.r][d.c] = null;
         }
         chain++;
-        updateHud();
+        scoreEl.textContent = score;
         await new Promise((r) => setTimeout(r, 140));
       }
 
-      if (mode === "puzzle") {
-        const remaining = board.flat().filter(Boolean).length;
-        if (remaining === 0) {
-          showBanner("CLEAR!");
-          levelIdx = (levelIdx + 1) % PUZZLE_LEVELS.length;
-          setTimeout(loadGame, 1100);
-          return;
-        }
-        if (!board[pos.r][pos.c]) {
-          const next = board.flat().find(Boolean);
-          if (next) { pos = { r: next.r, c: next.c }; syncGuardian(); }
-        }
-        if (stepsLeft <= 0) {
-          sfxAgain();
-          showBanner("AGAIN", true);
-          setTimeout(loadGame, 1000);
-        }
-      } else {
-        if (!board[pos.r][pos.c]) {
-          const next = board.flat().find(Boolean);
-          if (next) { pos = { r: next.r, c: next.c }; syncGuardian(); }
-          else spawnDie(pos.r, pos.c, buildFaces(2));
-        }
-        if (clearedAny) {
-          let added = 0;
-          for (let tries = 0; tries < 20 && added < 2; tries++) {
-            const rr = Math.floor(Math.random() * SIZE), cc = Math.floor(Math.random() * SIZE);
-            if (!board[rr][cc]) { spawnDie(rr, cc); added++; }
-          }
+      if (!board[pos.r][pos.c]) {
+        const next = board.flat().find(Boolean);
+        if (next) { pos = { r: next.r, c: next.c }; syncGuardian(); }
+        else spawnDie(pos.r, pos.c, buildFaces(2));
+      }
+      if (clearedAny) {
+        let added = 0;
+        for (let tries = 0; tries < 20 && added < 2; tries++) {
+          const rr = Math.floor(Math.random() * SIZE), cc = Math.floor(Math.random() * SIZE);
+          if (!board[rr][cc]) { spawnDie(rr, cc); added++; }
         }
       }
-      updateHud();
+      scoreEl.textContent = score;
     }
 
     async function move(dir) {
@@ -602,14 +494,11 @@
         await animateJump(fromR, fromC, nr, nc, dir);
         await checkMatches();
       } else {
-        if (mode === "puzzle" && stepsLeft <= 0) { busy = false; return; }
         const fromR = pos.r, fromC = pos.c;
         board[fromR][fromC] = null;
         board[nr][nc] = currentDie;
         currentDie.r = nr; currentDie.c = nc;
         pos = { r: nr, c: nc };
-        if (mode === "puzzle") stepsLeft = Math.max(0, stepsLeft - 1);
-        updateHud();
         await animateRollWithGuardian(currentDie, fromR, fromC, nr, nc, dir);
         await checkMatches();
       }
@@ -675,8 +564,7 @@
 
     document.getElementById("zoomInBtn").onclick = () => { orbit.dist = Math.max(orbit.minDist, orbit.dist - 1.6); };
     document.getElementById("zoomOutBtn").onclick = () => { orbit.dist = Math.min(orbit.maxDist, orbit.dist + 1.6); };
-    document.getElementById("modeSelect").onchange = () => { levelIdx = 0; loadGame(); };
-    document.getElementById("resetBtn").onclick = loadGame;
+    document.getElementById("resetBtn").onclick = loadTrial;
     document.getElementById("soundBtn").onclick = (e) => {
       soundOn = !soundOn;
       e.target.textContent = soundOn ? "🔊" : "🔇";
@@ -699,7 +587,7 @@
       renderer.setSize(innerWidth, innerHeight);
     });
 
-    loadGame();
+    loadTrial();
     let prev = performance.now();
     (function animate(now) {
       requestAnimationFrame(animate);
