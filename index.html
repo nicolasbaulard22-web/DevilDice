@@ -155,7 +155,7 @@
       <div class="home-best">MEILLEUR SCORE : <span id="bestScore">0</span></div>
       <div class="home-rules">
         Départ <b>2:30</b> · Combinaison = <b>+0.1s × dé</b><br />
-        Dé actif protégé · Descente douce · Pop <b>1–4s</b> un par un
+        Tous les dés descendent · Pop <b>1–4s</b> un par un
       </div>
       <button id="startBtn">STAR</button>
     </div>
@@ -183,7 +183,7 @@
     const START_TIME = 150;
     const SPAWN_MIN = 1.0;
     const SPAWN_MAX = 4.0;
-    const SPAWN_STEP_DELAY = 0.38; // délai entre chaque dé qui monte un par un
+    const SPAWN_STEP_DELAY = 0.38;
     const RISE_DURATION = 0.78;
     const SINK_DURATION = 1.55;
     const BEST_KEY = "echec_dice_best_score";
@@ -595,9 +595,18 @@
       sfxThunder(chain);
       lightningLight.intensity = 7.5;
       for (const d of diceToClear) {
-        if (d.r === pos.r && d.c === pos.c) continue; // sécurité : le dé sous le marqueur ne descend jamais
+        const isActive = (d.r === pos.r && d.c === pos.c);
         spawnBolt(d.mesh.position);
-        sinkingDice.push({ mesh: d.mesh, startY: 0, age: 0, dur: SINK_DURATION, spawnedParticles: false });
+        sinkingDice.push({
+          mesh: d.mesh,
+          r: d.r,
+          c: d.c,
+          startY: d.mesh.position.y,
+          age: 0,
+          dur: SINK_DURATION,
+          spawnedParticles: false,
+          followMarker: isActive
+        });
       }
     }
 
@@ -618,14 +627,12 @@
         }
         const needed = val === 1 ? 2 : val;
         if (grp.length >= needed) {
-          const removable = grp.filter((die) => !(die.r === pos.r && die.c === pos.c));
-          if (removable.length > 0) {
-            comboChain = sinkingDice.length > 0 ? comboChain + 1 : 1;
-            score += val * removable.length * comboChain * 20;
-            timeBonus += val * 0.1;
-            totalRemovable += removable.length;
-            toClear.push(...removable);
-          }
+          // Tous les dés du groupe descendent, y compris celui sous le point rouge
+          comboChain = sinkingDice.length > 0 ? comboChain + 1 : 1;
+          score += val * grp.length * comboChain * 20;
+          timeBonus += val * 0.1;
+          totalRemovable += grp.length;
+          toClear.push(...grp);
         }
       }
 
@@ -642,15 +649,6 @@
         updateTimerUI();
         const bonusTxt = `+${timeBonus.toFixed(1)}s`;
         showBanner(comboChain > 1 ? `COMBO x${comboChain}  ${bonusTxt}` : bonusTxt);
-      }
-
-      if (board[pos.r][pos.c]) {
-        board[pos.r][pos.c].mesh.position.y = 0;
-        syncMarker();
-      } else {
-        const next = board.flat().find(Boolean);
-        if (next) { pos = { r: next.r, c: next.c }; next.mesh.position.y = 0; syncMarker(); }
-        else spawnDie(pos.r, pos.c, buildFaces(2), false);
       }
 
       if (clearedAny && totalRemovable > 0) {
@@ -774,6 +772,9 @@
         const p = Math.min(s.age / s.dur, 1);
         const easeIn = p * p;
         s.mesh.position.y = s.startY - easeIn * 1.55;
+        if (s.followMarker && pos.r === s.r && pos.c === s.c) {
+          activeMarker.position.set(s.mesh.position.x, s.mesh.position.y + 0.56, s.mesh.position.z);
+        }
         if (p >= 0.9 && !s.spawnedParticles) {
           s.spawnedParticles = true;
           spawnParticles(s.mesh.position);
@@ -781,6 +782,11 @@
         if (p >= 1) {
           scene.remove(s.mesh);
           sinkingDice.splice(i, 1);
+          if (s.followMarker && pos.r === s.r && pos.c === s.c && !board[pos.r][pos.c]) {
+            const next = board.flat().find(Boolean);
+            if (next) { pos = { r: next.r, c: next.c }; syncMarker(); }
+            else spawnDie(pos.r, pos.c, buildFaces(2), false);
+          }
           if (sinkingDice.length === 0) comboChain = 0;
         }
       }
