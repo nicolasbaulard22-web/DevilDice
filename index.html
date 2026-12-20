@@ -136,7 +136,6 @@
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.body.appendChild(renderer.domElement);
 
-    // Rampe de cel-shading BD (3 paliers nets)
     function makeToonGradient() {
       const c = document.createElement("canvas");
       c.width = 4; c.height = 1;
@@ -152,14 +151,14 @@
     const toonGradient = makeToonGradient();
     const outlineMat = new THREE.MeshBasicMaterial({ color: 0x090b10, side: THREE.BackSide });
 
-    function addOutline(mesh, scale = 1.07) {
+    function addOutline(mesh, scale = 1.06) {
       const out = new THREE.Mesh(mesh.geometry, outlineMat);
       out.scale.setScalar(scale);
       mesh.add(out);
     }
 
     scene.add(new THREE.HemisphereLight(0xffffff, 0x3f4654, 1.15));
-    const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.25);
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.3);
     dirLight.position.set(8, 16, 9);
     dirLight.castShadow = true;
     dirLight.shadow.mapSize.set(1024, 1024);
@@ -169,39 +168,105 @@
     lightningLight.position.set(0, 6, 0);
     scene.add(lightningLight);
 
-    // Plateau damier noir & blanc terne
-    function makeCheckerTex() {
+    // Texture pierre matte avec micro-grain (évite l'aspect pixélisé)
+    function makeStoneTex(baseHex) {
       const c = document.createElement("canvas");
-      c.width = 512; c.height = 512;
+      c.width = 256; c.height = 256;
       const ctx = c.getContext("2d");
-      const cell = 512 / SIZE;
-      for (let r = 0; r < SIZE; r++) for (let col = 0; col < SIZE; col++) {
-        ctx.fillStyle = (r + col) % 2 === 0 ? "#8e949e" : "#2d3138";
-        ctx.fillRect(col * cell, r * cell, cell, cell);
-        ctx.strokeStyle = "#090b10";
-        ctx.lineWidth = 4;
-        ctx.strokeRect(col * cell + 2, r * cell + 2, cell - 4, cell - 4);
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, 256, 256);
+
+      const img = ctx.getImageData(0, 0, 256, 256);
+      const d = img.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const n = (Math.random() - 0.5) * 22;
+        d[i] = Math.max(0, Math.min(255, d[i] + n));
+        d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
+        d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n));
       }
+      ctx.putImageData(img, 0, 0);
+
+      // Légères rayures BD discrètes
+      ctx.strokeStyle = "rgba(9, 11, 16, 0.14)";
+      ctx.lineWidth = 2;
+      for (let k = 0; k < 10; k++) {
+        const y = Math.random() * 256;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(256, y + (Math.random() - 0.5) * 14);
+        ctx.stroke();
+      }
+
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
       return tex;
     }
 
-    const arenaW = SIZE * STEP_SIZE;
-    const platform = new THREE.Mesh(
-      new THREE.BoxGeometry(arenaW, 0.55, arenaW),
-      new THREE.MeshStandardMaterial({ map: makeCheckerTex(), roughness: 0.94, metalness: 0.02 })
-    );
-    platform.position.y = -0.78;
-    platform.receiveShadow = true;
-    scene.add(platform);
+    // Géométrie de tuile 3D biseautée pour le damier
+    function makeBeveledTileGeo(size, height, bevel) {
+      const w = size - bevel * 2;
+      const s = new THREE.Shape();
+      const hw = w / 2, r = 0.08;
+      s.moveTo(-hw + r, -hw);
+      s.lineTo(hw - r, -hw);
+      s.quadraticCurveTo(hw, -hw, hw, -hw + r);
+      s.lineTo(hw, hw - r);
+      s.quadraticCurveTo(hw, hw, hw - r, hw);
+      s.lineTo(-hw + r, hw);
+      s.quadraticCurveTo(-hw, hw, -hw, hw - r);
+      s.lineTo(-hw, -hw + r);
+      s.quadraticCurveTo(-hw, -hw, -hw + r, -hw);
 
-    const border = new THREE.Mesh(
-      new THREE.BoxGeometry(arenaW + 0.55, 0.28, arenaW + 0.55),
-      new THREE.MeshToonMaterial({ color: 0x1e2229, gradientMap: toonGradient })
+      const geo = new THREE.ExtrudeGeometry(s, {
+        depth: height,
+        bevelEnabled: true,
+        bevelThickness: bevel,
+        bevelSize: bevel,
+        bevelSegments: 2
+      });
+      geo.rotateX(-Math.PI / 2);
+      return geo;
+    }
+
+    const arenaW = SIZE * STEP_SIZE;
+    const baseTray = new THREE.Mesh(
+      new THREE.BoxGeometry(arenaW + 0.56, 0.42, arenaW + 0.56),
+      new THREE.MeshStandardMaterial({ color: 0x1a1f29, roughness: 0.88, metalness: 0.08 })
     );
-    border.position.y = -0.96;
-    scene.add(border);
+    baseTray.position.y = -0.96;
+    baseTray.receiveShadow = true;
+    scene.add(baseTray);
+
+    // Rebords 3D autour du plateau
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0x2a313d, roughness: 0.82, metalness: 0.1 });
+    const railThickness = 0.24, railHeight = 0.34;
+    const railN = new THREE.Mesh(new THREE.BoxGeometry(arenaW + 0.62, railHeight, railThickness), rimMat);
+    railN.position.set(0, -0.66, -arenaW / 2 - 0.18);
+    const railS = railN.clone(); railS.position.z = arenaW / 2 + 0.18;
+    const railW = new THREE.Mesh(new THREE.BoxGeometry(railThickness, railHeight, arenaW + 0.62), rimMat);
+    railW.position.set(-arenaW / 2 - 0.18, -0.66, 0);
+    const railE = railW.clone(); railE.position.x = arenaW / 2 + 0.18;
+    scene.add(railN, railS, railW, railE);
+
+    // Tuiles 3D en damier noir & blanc terne
+    const tileGeo = makeBeveledTileGeo(STEP_SIZE - 0.04, 0.18, 0.05);
+    const lightTileMat = new THREE.MeshStandardMaterial({
+      map: makeStoneTex("#9ea4ae"), roughness: 0.92, metalness: 0.03
+    });
+    const darkTileMat = new THREE.MeshStandardMaterial({
+      map: makeStoneTex("#2b303a"), roughness: 0.94, metalness: 0.03
+    });
+
+    for (let r = 0; r < SIZE; r++) {
+      for (let c = 0; c < SIZE; c++) {
+        const isLight = (r + c) % 2 === 0;
+        const tile = new THREE.Mesh(tileGeo, isLight ? lightTileMat : darkTileMat);
+        tile.position.set(c * STEP_SIZE - OFFSET, -0.78, r * STEP_SIZE - OFFSET);
+        tile.receiveShadow = true;
+        scene.add(tile);
+      }
+    }
 
     // Cristaux BD
     const crystals = [];
@@ -219,7 +284,7 @@
       crystals.push(m);
     }
 
-    // Nouveau personnage : petit monstre rigolo style BD (inspiré de la planche de monstres)
+    // Petit monstre rigolo style BD
     function buildCartoonMonster() {
       const g = new THREE.Group();
       const bodyMat = new THREE.MeshToonMaterial({ color: 0x22c55e, gradientMap: toonGradient });
@@ -228,7 +293,6 @@
       const pupilMat = new THREE.MeshBasicMaterial({ color: 0x090b10 });
       const hornMat = new THREE.MeshToonMaterial({ color: 0xf97316, gradientMap: toonGradient });
 
-      // Corps rebondi
       const body = new THREE.Mesh(new THREE.SphereGeometry(0.36, 16, 14), bodyMat);
       body.scale.set(1.05, 0.95, 0.95);
       body.position.y = 0.36;
@@ -236,13 +300,11 @@
       addOutline(body, 1.1);
       g.add(body);
 
-      // Ventre BD
       const belly = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), bellyMat);
       belly.scale.set(1, 0.85, 0.5);
       belly.position.set(0, 0.28, 0.26);
       g.add(belly);
 
-      // Grand œil cyclope rigolo
       const eyeSocket = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), eyeWhiteMat);
       eyeSocket.position.set(0, 0.56, 0.26);
       addOutline(eyeSocket, 1.14);
@@ -252,12 +314,10 @@
       pupil.position.set(0, 0.56, 0.4);
       g.add(pupil);
 
-      // Sourire / petit croc
       const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.05, 0.06), pupilMat);
       mouth.position.set(0, 0.38, 0.34);
       g.add(mouth);
 
-      // Antenne-corne sur le crâne
       const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.24, 8), bodyMat);
       stalk.position.set(0, 0.78, -0.02);
       stalk.rotation.x = -0.25;
@@ -269,7 +329,6 @@
       addOutline(tip, 1.14);
       g.add(tip);
 
-      // Petits bras articulés
       const armGeo = new THREE.SphereGeometry(0.11, 10, 10);
       const armL = new THREE.Mesh(armGeo, bodyMat);
       armL.position.set(-0.38, 0.38, 0.06);
@@ -287,7 +346,33 @@
     const guardian = buildCartoonMonster();
     scene.add(guardian);
 
-    // Vrais dés noir & blanc (coque blanche, points noirs, contour BD)
+    // Géométrie de dé aux bords arrondis (par sphère-cube normalisé)
+    function makeRoundedDieGeo(size = 0.98, segments = 6, roundness = 0.22) {
+      const geo = new THREE.BoxGeometry(size, size, size, segments, segments, segments);
+      const posAttr = geo.attributes.position;
+      const half = size / 2;
+      const v = new THREE.Vector3();
+
+      for (let i = 0; i < posAttr.count; i++) {
+        v.fromBufferAttribute(posAttr, i);
+        const clamped = new THREE.Vector3(
+          THREE.MathUtils.clamp(v.x, -half * (1 - roundness), half * (1 - roundness)),
+          THREE.MathUtils.clamp(v.y, -half * (1 - roundness), half * (1 - roundness)),
+          THREE.MathUtils.clamp(v.z, -half * (1 - roundness), half * (1 - roundness))
+        );
+        const dir = v.clone().sub(clamped);
+        if (dir.lengthSq() > 0) {
+          dir.normalize().multiplyScalar(half * roundness);
+          v.copy(clamped).add(dir);
+          posAttr.setXYZ(i, v.x, v.y, v.z);
+        }
+      }
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    const dieGeo = makeRoundedDieGeo(0.98, 6, 0.2);
+
     const pipMap = {
       1: [[0.5, 0.5]],
       2: [[0.26, 0.26], [0.74, 0.74]],
@@ -305,20 +390,20 @@
       ctx.fillStyle = "#f4f5f7";
       ctx.fillRect(0, 0, 256, 256);
       ctx.strokeStyle = "#090b10";
-      ctx.lineWidth = 18;
-      ctx.strokeRect(9, 9, 238, 238);
+      ctx.lineWidth = 14;
+      ctx.strokeRect(10, 10, 236, 236);
       ctx.fillStyle = "#090b10";
       for (const [x, y] of pipMap[val]) {
         ctx.beginPath(); ctx.arc(x * 256, y * 256, 23, 0, Math.PI * 2); ctx.fill();
       }
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
       const mat = new THREE.MeshToonMaterial({ map: tex, gradientMap: toonGradient });
       matCache.set(val, mat);
       return mat;
     }
 
-    const dieGeo = new THREE.BoxGeometry(0.98, 0.98, 0.98);
     const particles = [];
     const bolts = [];
 
@@ -404,7 +489,7 @@
       const mesh = new THREE.Mesh(dieGeo, []);
       mesh.castShadow = true; mesh.receiveShadow = true;
       mesh.position.copy(worldPos(r, c));
-      addOutline(mesh, 1.065);
+      addOutline(mesh, 1.045);
       scene.add(mesh);
       const die = { r, c, faces: faces || buildFaces(1 + Math.floor(Math.random() * 6)), mesh };
       applyDieMats(die);
@@ -699,7 +784,6 @@
         cr.position.y = 1.2 + Math.sin(now * 0.002 + i) * 0.25;
       });
 
-      // Respiration rigolote du petit monstre BD
       if (!busy) {
         guardian.scale.set(1 + Math.sin(now * 0.006) * 0.04, 1 - Math.sin(now * 0.006) * 0.04, 1);
       } else {
