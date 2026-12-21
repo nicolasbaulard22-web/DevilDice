@@ -155,7 +155,7 @@
       <div class="home-best">MEILLEUR SCORE : <span id="bestScore">0</span></div>
       <div class="home-rules">
         Départ <b>2:30</b> · Combinaison = <b>+0.1s × dé</b><br />
-        Au sol : pousse sans tourner · Remonte seulement sur un dé qui apparaît
+        Au sol : pousse sans tourner · Remonte sur un dé qui se relève
       </div>
       <button type="button" id="startBtn">STAR</button>
     </div>
@@ -682,13 +682,13 @@
 
       if (onFloor) {
         if (nextDie && nextDie.rising && !nextDie.sinking) {
-          // Remonte UNIQUEMENT sur un dé qui est en train de remonter du plateau
+          // Remonte UNIQUEMENT sur un dé qui est en train de se relever / réapparaître
           pos = { r: nr, c: nc };
           onFloor = false;
           await animateJump(fromR, fromC, true, nr, nc, false);
           checkMatches();
         } else if (nextDie && !nextDie.sinking) {
-          // Dé déjà posé : impossible de remonter dessus, on le pousse sans tourner
+          // Dé déjà posé : pas de remontée depuis le plateau, on le pousse sans tourner
           const pr = nr + delta[0], pc = nc + delta[1];
           const canPush = pr >= 0 && pr < SIZE && pc >= 0 && pc < SIZE && !board[pr][pc];
           if (canPush) {
@@ -707,16 +707,19 @@
             syncMarker();
           }
         } else {
+          // Déplacement libre au sol sur le plateau
           pos = { r: nr, c: nc };
           onFloor = true;
           await animateJump(fromR, fromC, true, nr, nc, true);
         }
       } else if (nextDie && !nextDie.sinking) {
+        // Sur un dé : peut sauter sur un autre dé déjà debout ou en train de se relever
         pos = { r: nr, c: nc };
         onFloor = false;
         await animateJump(fromR, fromC, false, nr, nc, false);
         checkMatches();
       } else if (currentDie && !currentDie.sinking) {
+        // Sur un dé : peut rouler avec rotation vers une case libre
         board[fromR][fromC] = null;
         board[nr][nc] = currentDie;
         currentDie.r = nr;
@@ -726,8 +729,10 @@
         await animateRollWithMarker(currentDie, fromR, fromC, nr, nc, dir);
         checkMatches();
       } else {
-        // Reste sur la case du dé tant qu'il n'a pas fini de couler
-        syncMarker();
+        // Si le dé sous le bonhomme est en train de couler, il reste sur sa case et peut toujours bouger
+        pos = { r: nr, c: nc };
+        onFloor = false;
+        await animateJump(fromR, fromC, false, nr, nc, false);
       }
 
       busy = false;
@@ -830,7 +835,7 @@
         const p = Math.min(s.age / s.dur, 1);
         const easeIn = p * p;
         s.mesh.position.y = s.startY - easeIn * 1.55;
-        if (!busy && !onFloor && pos.r === s.r && pos.c === s.c) {
+        if (!busy && !onFloor && pos.r === s.r && pos.c === s.c && !board[pos.r]?.[pos.c]) {
           syncMarker();
         }
         if (p >= 0.92 && !s.spawnedParticles) {
@@ -838,7 +843,7 @@
           spawnParticles(s.mesh.position);
         }
         if (p >= 1) {
-          if (!onFloor && pos.r === s.r && pos.c === s.c) {
+          if (!onFloor && pos.r === s.r && pos.c === s.c && !board[pos.r]?.[pos.c]) {
             onFloor = true;
             syncMarker();
           }
