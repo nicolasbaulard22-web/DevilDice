@@ -155,7 +155,7 @@
       <div class="home-best">MEILLEUR SCORE : <span id="bestScore">0</span></div>
       <div class="home-rules">
         Départ <b>2:30</b> · Combinaison = <b>+0.1s × dé</b><br />
-        Au sol : pousse sans tourner · Remonte sur n'importe quel dé
+        Au sol : pousse sans tourner · Remonte seulement sur un dé qui apparaît
       </div>
       <button type="button" id="startBtn">STAR</button>
     </div>
@@ -514,8 +514,18 @@
       risingDice.length = 0;
     }
     function syncMarker(yOffset = 0) {
-      const p = worldPos(pos.r, pos.c, onFloor ? -0.62 : 0);
-      activeMarker.position.set(p.x, 0.56 + yOffset, p.z);
+      let y = onFloor ? -0.62 : 0;
+      if (!onFloor) {
+        const d = board[pos.r]?.[pos.c];
+        if (d) {
+          y = d.mesh.position.y;
+        } else {
+          const s = sinkingDice.find((item) => item.r === pos.r && item.c === pos.c);
+          if (s) y = s.mesh.position.y;
+        }
+      }
+      const p = worldPos(pos.r, pos.c, y);
+      activeMarker.position.set(p.x, 0.56 + p.y + yOffset, p.z);
     }
     function loadTrial() {
       clearBoard();
@@ -605,10 +615,6 @@
         if (d.sinking) continue;
         d.sinking = true;
         if (board[d.r]?.[d.c] === d) board[d.r][d.c] = null;
-        if (!onFloor && pos.r === d.r && pos.c === d.c) {
-          onFloor = true;
-          syncMarker();
-        }
         spawnBolt(d.mesh.position);
         sinkingDice.push({
           die: d,
@@ -675,9 +681,16 @@
       busy = true;
 
       if (onFloor) {
-        if (nextDie && !nextDie.sinking) {
+        if (nextDie && nextDie.rising && !nextDie.sinking) {
+          // Remonte UNIQUEMENT sur un dé qui est en train de remonter du plateau
+          pos = { r: nr, c: nc };
+          onFloor = false;
+          await animateJump(fromR, fromC, true, nr, nc, false);
+          checkMatches();
+        } else if (nextDie && !nextDie.sinking) {
+          // Dé déjà posé : impossible de remonter dessus, on le pousse sans tourner
           const pr = nr + delta[0], pc = nc + delta[1];
-          const canPush = pr >= 0 && pr < SIZE && pc >= 0 && pc < SIZE && !board[pr][pc] && !nextDie.rising;
+          const canPush = pr >= 0 && pr < SIZE && pc >= 0 && pc < SIZE && !board[pr][pc];
           if (canPush) {
             board[nr][nc] = null;
             board[pr][pc] = nextDie;
@@ -691,11 +704,7 @@
             ]);
             checkMatches();
           } else {
-            // Remonte sur le dé (qu'il soit en train d'apparaître ou déjà posé)
-            pos = { r: nr, c: nc };
-            onFloor = false;
-            await animateJump(fromR, fromC, true, nr, nc, false);
-            checkMatches();
+            syncMarker();
           }
         } else {
           pos = { r: nr, c: nc };
@@ -717,6 +726,7 @@
         await animateRollWithMarker(currentDie, fromR, fromC, nr, nc, dir);
         checkMatches();
       } else {
+        // Reste sur la case du dé tant qu'il n'a pas fini de couler
         syncMarker();
       }
 
@@ -820,11 +830,18 @@
         const p = Math.min(s.age / s.dur, 1);
         const easeIn = p * p;
         s.mesh.position.y = s.startY - easeIn * 1.55;
+        if (!busy && !onFloor && pos.r === s.r && pos.c === s.c) {
+          syncMarker();
+        }
         if (p >= 0.92 && !s.spawnedParticles) {
           s.spawnedParticles = true;
           spawnParticles(s.mesh.position);
         }
         if (p >= 1) {
+          if (!onFloor && pos.r === s.r && pos.c === s.c) {
+            onFloor = true;
+            syncMarker();
+          }
           scene.remove(s.mesh);
           sinkingDice.splice(i, 1);
           if (sinkingDice.length === 0) comboChain = 0;
